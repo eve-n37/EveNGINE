@@ -181,6 +181,8 @@ class StudioGame {
 public:
   Project project;
   Atlas atlas;
+  bool fontLoaded = false;
+  bool loadFont(const std::string &fontPath);
   Color uiPanel{18, 28, 34, 230}, uiModal{18, 28, 34, 245}, uiText{219, 226, 211},
       uiAccent{233, 200, 138}, uiMuted{153, 181, 171}, uiSelection{48, 65, 49, 255};
   void loadAppearance(const Json &project);

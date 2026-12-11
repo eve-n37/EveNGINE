@@ -305,12 +305,15 @@ public:
       if (!frameTexture) {
         frameTexture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32,
                                          SDL_TEXTUREACCESS_STREAMING, Width, Height);
-        if (frameTexture)
+        if (frameTexture) {
           SDL_SetTextureScaleMode(frameTexture, SDL_SCALEMODE_NEAREST);
+          SDL_SetTextureBlendMode(frameTexture, SDL_BLENDMODE_NONE);
+        }
       }
       if (frameTexture) {
         SDL_UpdateTexture(frameTexture, nullptr, canvas.frame.data(), Width * int(sizeof(Color)));
-        SDL_RenderTexture(renderer, frameTexture, nullptr, nullptr);
+        SDL_FRect full{0, 0, float(Width), float(Height)};
+        SDL_RenderTexture(renderer, frameTexture, nullptr, &full);
       }
     }
     for (const auto &d : canvas.draws) {

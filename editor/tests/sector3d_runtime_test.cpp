@@ -1,5 +1,6 @@
 #include "lota/studio.hpp"
 #include <cmath>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <set>
@@ -20,6 +21,18 @@ size_t uniqueColors(const std::vector<lota::Color> &frame) {
     seen.insert((uint32_t(c.r) << 16) | (uint32_t(c.g) << 8) | uint32_t(c.b));
   return seen.size();
 }
+
+int countBrightHudGlyphPixels(const std::vector<lota::Color> &pixels) {
+  int count = 0;
+  for (int y = 12; y <= 20; ++y) {
+    for (int x = 12; x <= 180; ++x) {
+      auto p = pixels[size_t(y) * lota::Width + size_t(x)];
+      if (p.r > 180 && p.g > 180 && p.b > 170)
+        ++count;
+    }
+  }
+  return count;
+}
 } // namespace
 
 int main(int argc, char **argv) {
@@ -32,6 +45,7 @@ int main(int argc, char **argv) {
 
   // 1. Load sample and verify sector compilation & point-in-sector.
   lota::StudioGame game(sample);
+  check(game.fontLoaded, "Sector-Keep loads sibling font.pam");
   check(game.styleOf("hall").kind == "sector3d", "hall loads as sector3d");
   check(game.sectorMaps.count("hall") == 1, "hall sector map stored");
   const auto &hall = game.sectorMaps.at("hall");
@@ -57,6 +71,29 @@ int main(int argc, char **argv) {
   lota::SoftwareRenderer renderer;
   renderer.render(canvas, game.atlas);
   check(uniqueColors(renderer.pixels) > 12, "SoftwareRenderer preserves Canvas::frame");
+  check(countBrightHudGlyphPixels(renderer.pixels) > 30,
+        "title HUD bar renders bright glyph pixels over 3D framebuffer");
+
+  // Verify loadFont() fallback for projects placed in a folder without font.pam.
+  {
+    namespace fs = std::filesystem;
+    fs::path isoDir = fs::path(outDir) / "isolated-font-check";
+    fs::create_directories(isoDir);
+    fs::remove(isoDir / "font.pam");
+    fs::path isoPath = isoDir / "isolated-sector3d.eve";
+    fs::copy_file(sample, isoPath, fs::copy_options::overwrite_existing);
+    lota::StudioGame isolated(isoPath.string());
+    check(!isolated.fontLoaded,
+          "isolated project without sibling font starts with fontLoaded=false");
+    fs::path siblingFont = fs::path(sample).parent_path() / "font.pam";
+    check(isolated.loadFont(siblingFont.string()) && isolated.fontLoaded,
+          "loadFont loads fallback font.pam");
+    isolated.enterStyle();
+    lota::SoftwareRenderer isoRenderer;
+    isoRenderer.render(isolated.draw(), isolated.atlas);
+    check(countBrightHudGlyphPixels(isoRenderer.pixels) > 30,
+          "fallback-loaded font renders bright title HUD glyph pixels");
+  }
 
   // 3. Mouse-look rotates yaw and clamps pitch.
   float yawBefore = game.viewAngle;

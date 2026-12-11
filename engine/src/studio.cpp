@@ -59,6 +59,18 @@ std::vector<int> grid(const Json &v, int count, int lo, int hi) {
   return a;
 }
 } // namespace
+bool StudioGame::loadFont(const std::string &fontPath) {
+  std::ifstream ff(fontPath);
+  if (!ff)
+    return false;
+  auto font = Atlas::load(fontPath);
+  require(font.width == 192 && (font.height == 24 || font.height == 64), "Invalid font strip");
+  for (int y = 0; y < font.height; y++)
+    for (int x = 0; x < 192; x++)
+      atlas.pixels[size_t(128 + y) * atlas.width + x] = font.pixels[size_t(y) * 192 + x];
+  fontLoaded = true;
+  return true;
+}
 StudioGame::StudioGame(const std::string &path) {
   projectPath = path;
   auto j = Json::load(path);
@@ -130,14 +142,7 @@ StudioGame::StudioGame(const std::string &path) {
   // The caller loads it below through a sibling PAM; absent font leaves HUD blank.
   auto pos = path.find_last_of("/\\");
   auto fontPath = (pos == std::string::npos ? "" : path.substr(0, pos + 1)) + "font.pam";
-  std::ifstream ff(fontPath);
-  if (ff) {
-    auto font = Atlas::load(fontPath);
-    require(font.width == 192 && (font.height == 24 || font.height == 64), "Invalid font strip");
-    for (int y = 0; y < font.height; y++)
-      for (int x = 0; x < 192; x++)
-        atlas.pixels[size_t(128 + y) * atlas.width + x] = font.pixels[size_t(y) * 192 + x];
-  }
+  loadFont(fontPath);
   if (j.has("items")) {
     array(j["items"], 0, 64, "item definitions");
     for (auto &v : j["items"].array) {
@@ -912,7 +917,7 @@ Canvas StudioGame::draw() const {
     if (!drawn)
       player();
   }
-  if (debug) {
+  if (debug && !firstPerson && !is3d) {
     auto r = body(feet);
     c.rect({r.x - camera.x, r.y - camera.y, r.w, r.h}, {170, 255, 150, 130});
     for (auto &p : s.portals)
@@ -940,7 +945,7 @@ Canvas StudioGame::draw() const {
     }
     c.rect({6, 217, 388, 17}, uiPanel);
     c.text(clipText((styleOf(scene).kind == "side" ? controlLabel(Action::Attack) + " JUMP  "
-                     : combatEnabled && riding.empty() && !firstPerson
+                     : combatEnabled && riding.empty() && !firstPerson && !is3d
                          ? controlLabel(Action::Attack) + " ATTACK  "
                          : "") +
                         controlLabel(Action::Interact) + " USE  " + controlLabel(Action::Menu) +
