@@ -50,7 +50,8 @@ int main(int argc, char **argv) {
   auto canvas = game.draw();
   check(canvas.frame.size() == size_t(lota::Width) * lota::Height,
         "sector3d fills 400x240 Canvas::frame");
-  check(uniqueColors(canvas.frame) > 12, "first-person 3D render has varied shaded/textured pixels");
+  check(uniqueColors(canvas.frame) > 12,
+        "first-person 3D render has varied shaded/textured pixels");
 
   // SoftwareRenderer preserves Canvas::frame and composites HUD draws on top.
   lota::SoftwareRenderer renderer;

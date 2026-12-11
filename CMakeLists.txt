@@ -186,3 +186,61 @@ if(TARGET evengine-studio AND Python3_Interpreter_FOUND)
   set_tests_properties(linux-studio PROPERTIES TIMEOUT 240 ENVIRONMENT "SDL_AUDIODRIVER=dummy")
  endif()
 endif()
+
+# ---- EveNGINE Studio 3D (standalone native SDL3 + Dear ImGui sector editor) ----
+add_library(eve-studio3d-model STATIC studio3d/project3d.cpp)
+target_include_directories(eve-studio3d-model PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/studio3d")
+target_link_libraries(eve-studio3d-model PUBLIC EveNGINE::Studio)
+
+add_executable(evengine-studio3d-model-tests editor/tests/studio3d_model_test.cpp)
+target_link_libraries(evengine-studio3d-model-tests PRIVATE eve-studio3d-model)
+add_test(NAME studio-3d-model COMMAND evengine-studio3d-model-tests "${CMAKE_CURRENT_SOURCE_DIR}/editor/examples/Sector-Keep.eve" "${CMAKE_CURRENT_BINARY_DIR}")
+
+if(LOTA_DESKTOP)
+ option(EVE_STUDIO_3D "Build standalone EveNGINE Studio 3D (native SDL3 + Dear ImGui)" ON)
+ if(EVE_STUDIO_3D)
+  include(FetchContent)
+  FetchContent_Declare(dear_imgui
+    URL https://github.com/ocornut/imgui/archive/refs/tags/v1.91.9.tar.gz
+    URL_HASH SHA256=3872a5f90df78fced023c1945f4466b654fd74573370b77b17742149763a7a7c
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+  FetchContent_MakeAvailable(dear_imgui)
+  add_library(eve-imgui STATIC
+    ${dear_imgui_SOURCE_DIR}/imgui.cpp
+    ${dear_imgui_SOURCE_DIR}/imgui_draw.cpp
+    ${dear_imgui_SOURCE_DIR}/imgui_tables.cpp
+    ${dear_imgui_SOURCE_DIR}/imgui_widgets.cpp
+    ${dear_imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp
+    ${dear_imgui_SOURCE_DIR}/backends/imgui_impl_sdlrenderer3.cpp)
+  target_include_directories(eve-imgui PUBLIC ${dear_imgui_SOURCE_DIR} ${dear_imgui_SOURCE_DIR}/backends)
+  target_link_libraries(eve-imgui PUBLIC LotA::Platform)
+  if(APPLE)
+   target_include_directories(eve-imgui PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/engine/vendor/include")
+  endif()
+
+  if(APPLE)
+   add_executable(EveNGINEStudio3D MACOSX_BUNDLE studio3d/main.cpp)
+   target_link_libraries(EveNGINEStudio3D PRIVATE eve-studio3d-model eve-imgui LotA::Platform)
+   set_target_properties(EveNGINEStudio3D PROPERTIES
+     OUTPUT_NAME "EveNGINE-Studio-3D"
+     MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/studio3d/Info.plist")
+   add_dependencies(EveNGINEStudio3D lota-studio-runtime)
+   add_custom_target(evengine-studio3d-resources ALL
+     COMMAND ${CMAKE_COMMAND} -E copy "${CMAKE_CURRENT_SOURCE_DIR}/editor/native/Studio.icns" "$<TARGET_BUNDLE_DIR:EveNGINEStudio3D>/Contents/Resources/Studio.icns"
+     COMMAND ${CMAKE_COMMAND} -E copy "${CMAKE_CURRENT_SOURCE_DIR}/editor/examples/font.pam" "$<TARGET_BUNDLE_DIR:EveNGINEStudio3D>/Contents/Resources/font.pam"
+     COMMAND ${CMAKE_COMMAND} -E copy "${CMAKE_CURRENT_SOURCE_DIR}/editor/examples/Sector-Keep.eve" "$<TARGET_BUNDLE_DIR:EveNGINEStudio3D>/Contents/Resources/Sector-Keep.eve"
+     COMMAND ${CMAKE_COMMAND} -E copy "$<TARGET_FILE:lota-studio-runtime>" "$<TARGET_BUNDLE_DIR:EveNGINEStudio3D>/Contents/Resources/Runtime"
+     COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/engine/vendor/SDL3.framework" "$<TARGET_BUNDLE_DIR:EveNGINEStudio3D>/Contents/Frameworks/SDL3.framework"
+     DEPENDS EveNGINEStudio3D lota-studio-runtime)
+  else()
+   add_executable(evengine-studio-3d studio3d/main.cpp)
+   target_link_libraries(evengine-studio-3d PRIVATE eve-studio3d-model eve-imgui LotA::Platform)
+   if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set_target_properties(evengine-studio-3d PROPERTIES BUILD_RPATH_USE_ORIGIN ON BUILD_RPATH "$ORIGIN/lib")
+    target_link_options(evengine-studio-3d PRIVATE -static-libstdc++ -static-libgcc)
+   endif()
+   add_test(NAME studio-3d-smoke COMMAND evengine-studio-3d --smoke "${CMAKE_CURRENT_SOURCE_DIR}/editor/examples/Sector-Keep.eve")
+   set_tests_properties(studio-3d-smoke PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy;SDL_RENDER_DRIVER=software")
+  endif()
+ endif()
+endif()

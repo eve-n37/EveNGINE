@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Generates editor/examples/Sector-Keep.eve: a playable 3D sector sample project."""
+
 import json
 from pathlib import Path
 
@@ -193,7 +194,9 @@ def main():
                 "y": 56,
                 "text": "",
                 "speaker": "Watchman",
-                "pages": ["Welcome to Sector Keep. Walk east up the stone step into the courtyard."],
+                "pages": [
+                    "Welcome to Sector Keep. Walk east up the stone step into the courtyard."
+                ],
             },
             {
                 "id": "plaque",

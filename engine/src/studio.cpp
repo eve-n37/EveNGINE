@@ -758,9 +758,8 @@ void StudioGame::update(const Input &incoming, float dt) {
     Vec2 middle{o.position.x + r.w / 2, o.position.y + r.h / 2};
     float dist = std::hypot(feet.x - middle.x, feet.y - middle.y);
     // In first person, only what's in front of the player is in reach.
-    bool fpLook =
-        style.kind == "raycast" ||
-        (style.kind == "sector3d" && sectorMaps.at(scene).camera.mode == "first_person");
+    bool fpLook = style.kind == "raycast" ||
+                  (style.kind == "sector3d" && sectorMaps.at(scene).camera.mode == "first_person");
     if (fpLook && o.kind != "collectible" && !inView(middle, 36))
       continue;
     bool authored = std::any_of(events.begin(), events.end(), [&](auto &e) {

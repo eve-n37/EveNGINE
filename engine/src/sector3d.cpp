@@ -30,8 +30,8 @@ float num3D(const Json &j, float lo, float hi, const std::string &what) {
 }
 
 int int3D(const Json &j, int lo, int hi, const std::string &what) {
-  require3D(j.type == Json::Number && std::isfinite(j.number) &&
-                std::floor(j.number) == j.number && j.number >= lo && j.number <= hi,
+  require3D(j.type == Json::Number && std::isfinite(j.number) && std::floor(j.number) == j.number &&
+                j.number >= lo && j.number <= hi,
             "Invalid " + what);
   return int(j.number);
 }
@@ -74,8 +74,7 @@ bool pointInLoop(const std::vector<Vec2> &verts, const std::vector<int> &loop, f
   bool inside = false;
   for (size_t i = 0, j = loop.size() - 1; i < loop.size(); j = i++) {
     Vec2 a = verts[size_t(loop[i])], b = verts[size_t(loop[j])];
-    if (((a.y > y) != (b.y > y)) &&
-        (x < (b.x - a.x) * (y - a.y) / (b.y - a.y + 1e-12f) + a.x))
+    if (((a.y > y) != (b.y > y)) && (x < (b.x - a.x) * (y - a.y) / (b.y - a.y + 1e-12f) + a.x))
       inside = !inside;
   }
   return inside;
@@ -424,7 +423,8 @@ void renderSectorMap3D(const SectorMap3D &map, const Camera3D &camera,
     float len = std::hypot(b.x - a.x, b.y - a.y);
     float u1 = len / 16.0f;
     float v1 = (zTop - zBot) / 16.0f;
-    // Slight directional shading by wall angle so corners read clearly even at uniform sector light.
+    // Slight directional shading by wall angle so corners read clearly even at uniform sector
+    // light.
     float nx = (b.y - a.y) / std::max(len, 1e-4f);
     float sideShade = 0.86f + 0.14f * std::abs(nx);
     ClipVert vBL = camSpace({a.x, a.y, zBot}, 0.0f, v1);
@@ -489,8 +489,8 @@ void renderSectorMap3D(const SectorMap3D &map, const Camera3D &camera,
         Color tinted{uint8_t(p.r * bb.tint.r / 255), uint8_t(p.g * bb.tint.g / 255),
                      uint8_t(p.b * bb.tint.b / 255), 255};
         zbuf[idx] = invZ;
-        frame[idx] = shadePixel(tinted, bb.light, c.z, map.fogDistance, map.fogColor, darkness,
-                                nightColor);
+        frame[idx] =
+            shadePixel(tinted, bb.light, c.z, map.fogDistance, map.fogColor, darkness, nightColor);
       }
     }
   }
@@ -508,8 +508,8 @@ SectorMap3D StudioGame::loadSector3D(const Json &m) const {
             "sector3d map needs at least 3 vertices");
   for (const auto &v : j["vertices"].array) {
     require3D(v.type == Json::Array && v.array.size() == 2, "Invalid sector3d vertex");
-    map.vertices.push_back(
-        {num3D(v.array[0], -16384, 16384, "vertex x"), num3D(v.array[1], -16384, 16384, "vertex y")});
+    map.vertices.push_back({num3D(v.array[0], -16384, 16384, "vertex x"),
+                            num3D(v.array[1], -16384, 16384, "vertex y")});
   }
   int tileCount = int(tileSources.size());
   require3D(j.has("sectors") && j["sectors"].type == Json::Array && !j["sectors"].array.empty(),
