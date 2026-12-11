@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+> **Note:** All builds to date (`0.6.0` through the current build) are retroactively classified as **development builds**. EveNGINE is still under active development and not yet ready to ship as a full product.
+
+## Unreleased (development)
 
 - **Gameplay styles**: each map plays top-down, as a sidescroller or in first person, set in the map inspector. One game can mix all three. See the [gameplay styles guide](docs/STYLES.md).
 - **Sidescroller maps**: gravity and jump height per map, jumps that go higher while held, a short grace period for late jumps and early presses, and three new collision kinds painted in Studio: one-way ledges, ladders and hazards that send the player back to safe ground.
@@ -29,14 +31,14 @@
 - New `docs/LINUX.md` covers installing Studio on each distribution, including SteamOS and other read-only systems.
 - Linux Studio resolves relative command-line paths against the folder it was started from even when its working folder differs (as in the AppImage).
 
-## 1.1.0 — adventure expansion and Linux
+## 1.1.0 — development build (adventure expansion and Linux)
 
 - **EveNGINE Studio for Linux**: a GTK 3 + WebKitGTK 4.1 app running the same editor, with open, save, autosave recovery, templates, PNG export, native playtests and game export. Projects and command-line arguments open in it, and it asks before closing with unsaved changes.
 - **Linux game export**: a relocatable folder with the game, its project, a bundled SDL3, an icon and a script that adds it to the application menu. `evengine-studio --export <project> <folder>` exports from a terminal.
 - `tools/package_linux.py` makes a portable `.tar.gz` with Studio, the templates and an exported sample game.
 - The SDL3 desktop backend now builds on Linux: CMake downloads the pinned SDL 3.2.20 source release when SDL3 isn't installed (`EVE_FETCH_SDL`), and the installed SDK includes it. The runtime and Studio link the C++ runtime statically so they don't need the build machine's version.
 - New `linux-studio` test drives the Linux app under Xvfb and plays its exported game.
-- Release workflow: pushing a `v*` tag runs the full CI suite and drafts a GitHub release with the Linux `.tar.gz`, the macOS `.zip` and checksums. 1.0 release notes moved to `docs/RELEASE-1.0.md`.
+- Release workflow: pushing a `v*` tag runs the full CI suite and drafts a GitHub release with the Linux `.tar.gz`, the macOS `.zip` and checksums. 1.0 build notes moved to `docs/RELEASE-1.0.md`.
 - GitHub Actions workflow: Linux Studio build, tests and package (Ubuntu 22.04), the universal macOS Studio app and its tests (macOS 15), sanitizer tests, editor model and UI tests, and formatting checks.
 
 - Equipment: items can be weapons, armor or charms with attack, defense and maximum-health bonuses. Equip and unequip from the bag; the HUD shows attack and defense.
@@ -50,20 +52,15 @@
 - Builds now pin the macOS deployment target to 12.0 (`CMAKE_OSX_DEPLOYMENT_TARGET`), so apps built on newer macOS versions still run on macOS 12.
 - Removed the unused `LOTA_GAME`, `LOTA_SAMPLES`, `LOTA_STARTER` and `LOTA_TESTS` CMake options, which pointed at files no longer in the repository.
 
-## Unreleased (1.0 documentation)
+## 1.0.0 — development build
 
-- Rewrote the README and user guides. The Studio guide is current for 1.0, and new guides cover game setup (menus, controls, icons, UI colours), the C++ SDK and development (building, testing, formatting).
-- Removed `docs/RELEASE-CANDIDATE.md`, which duplicated the release notes, and merged `docs/APPEARANCE.md` into `docs/GAME-SETUP.md`.
-- Added clang-format, Prettier, Black and EditorConfig settings and reformatted the source. No behaviour changes.
-
-## 1.0.0 — stable release
-
-- Promoted the owner-accepted RC4 build to 1.0.0.
+- Previously tagged as 1.0.0 from RC4; retroactively reclassified as a development build.
+- Rewrote the README and user guides, added clang-format, Prettier, Black and EditorConfig settings, and reformatted the source.
 - Includes branching dialogue and quests, custom icons and UI themes, menus and controls, events, map tools, NPC patrols, trading, melee combat, healing, and persistent adventure progress.
 - Includes drag-to-move assets, grid snapping, safe game closing, and blank-first project creation.
 - Older-project compatibility and physical-controller operation verified by the owner. Apple Silicon is the official Mac target.
 
-## 1.0.0 RC4 — final release polish
+## 1.0.0 RC4 — development build
 
 - Added the missing percent glyph used by Settings volume values.
 - Game window and application close requests offer save, cancel, or explicit discard for unsaved progress; failed saves keep the window open.
@@ -122,6 +119,6 @@
 - Native and editor validation for story data, transactional turn-in, and stale-save protection when objective definitions change.
 - Editor resources refresh during incremental builds, preventing an updated runtime or UI from being omitted from the app bundle.
 
-## 0.6.0 — October 10, 2026
+## 0.6.0 — development build (October 10, 2026)
 
-First public release: EveNGINE Studio, universal Mac runtime and export, built-in artwork, audio, map and pixel tools, NPC dialogue pages, inventory, chests, doors, switches, and the Keys and Gates demo.
+First public development build: EveNGINE Studio, universal Mac runtime and export, built-in artwork, audio, map and pixel tools, NPC dialogue pages, inventory, chests, doors, switches, and the Keys and Gates demo.

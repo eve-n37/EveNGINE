@@ -1,4 +1,6 @@
-# EveNGINE 1.1.0 release notes
+# EveNGINE 1.1.0 development build notes
+
+> **Development build:** This is an unfinished development build, not a full product release.
 
 1.1 brings EveNGINE Studio to **Linux** and adds equipment, ranged combat, factions, character
 animations and timed events. Projects and saves from 1.0 open unchanged.
