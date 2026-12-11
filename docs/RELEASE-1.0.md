@@ -1,6 +1,8 @@
-# EveNGINE 1.0.0 release notes
+# EveNGINE 1.0.0 development build notes
 
-1.0 is the first stable release. It brings together everything built since v0.6: dialogue and
+> **Development build:** Previously tagged as `v1.0.0`, this build has been retroactively reclassified as an unfinished development build, not a full product release.
+
+1.0 brings together everything built since v0.6: dialogue and
 quests, app icons and UI themes, menus and controls, events, new map tools, moving NPCs, shops and
 melee combat.
 

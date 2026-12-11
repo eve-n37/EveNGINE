@@ -5,18 +5,20 @@ for building top-down adventure games without writing code. You draw maps and ar
 dialogue and quests, add music, and export a standalone game. Studio itself needs no terminal,
 compiler or Python.
 
-**Current version: 1.1.0** · [Release notes](docs/RELEASE.md) · [Changelog](CHANGELOG.md)
+> **Development status:** EveNGINE is in active development and not yet ready to ship as a finished product. Every previous build (`v0.6.0`, `v1.0.0`, `v1.1.0`) and the current build are **development builds**.
+
+**Current development build: 1.1.0** · [Build notes](docs/RELEASE.md) · [Changelog](CHANGELOG.md)
 
 ![EveNGINE Studio and runtime previews](preview.png)
 
 ## Download
 
-Grab the [v1.1.0 release](https://github.com/eve-n37/EveNGINE/releases/tag/v1.1.0):
+Grab the [v1.1.0 development build](https://github.com/eve-n37/EveNGINE/releases/tag/v1.1.0):
 
 - **EveNGINE-Studio-v1.1.0-macOS.zip**: Studio for Mac and editable templates.
 - **EveNGINE-Studio-v1.1.0-linux-x86_64.tar.gz**: Studio for Linux, editable templates and a
   standalone sample game.
-- **EveNGINE-Studio-linux-x86_64.AppImage** (from the next release): Studio for Linux as a single
+- **EveNGINE-Studio-linux-x86_64.AppImage** (from the next development build): Studio for Linux as a single
   file with WebKitGTK built in, for SteamOS and other systems where you can't install it.
 - The source code is attached as **Source code (zip)** and **Source code (tar.gz)**.
 
@@ -66,6 +68,7 @@ factions, NPC animations and a timed event.
 | [SDK guide](docs/SDK.md)                        | Using the C++ engine in your own projects                |
 | [Audio API](docs/AUDIO-API.md)                  | The native audio interface                               |
 | [Development guide](docs/DEVELOPMENT.md)        | Building from source, running tests, code formatting     |
+| [3D sector design spec](docs/3D-DESIGN.md)      | Planned 3D sector environments and 2D Sector Editor      |
 | [Legacy starter format](docs/PROJECTS.md)       | The original `.project` / `.scene` text format           |
 
 Test results for each release are in [docs/VALIDATION-1.0.md](docs/VALIDATION-1.0.md) and the
