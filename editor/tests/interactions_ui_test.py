@@ -63,7 +63,7 @@ with sync_playwright() as pw:
 
     page.evaluate("studioTest.load(LotaModel.createBlankProject())")
     open_tool(page, "artwork", "library")
-    assert page.locator(".builtinCard").count() == 118
+    assert page.locator(".builtinCard").count() == 130
     checks.append("built-in catalog displays all artwork and stamps")
     page.screenshot(path=str(output / "EveNGINE-Studio-v0.6.0-library.png"))
     page.locator("#builtinPack").select_option("nature")
@@ -77,7 +77,7 @@ with sync_playwright() as pw:
     page.locator("#importBuiltins").click()
     check(
         "whole library imports and validates",
-        "studioTest.project().tiles.length===53&&studioTest.project().sprites.length===80&&studioTest.project().stamps.length===8&&LotaModel.validate(studioTest.project()).length===0",
+        "studioTest.project().tiles.length===60&&studioTest.project().sprites.length===85&&studioTest.project().stamps.length===8&&LotaModel.validate(studioTest.project()).length===0",
     )
     page.locator("#undo").click()
     check(
@@ -85,7 +85,7 @@ with sync_playwright() as pw:
         "studioTest.project().tiles.length===5&&studioTest.project().sprites.length===18",
     )
     page.locator("#redo").click()
-    check("redo restores bundled assets", "studioTest.project().sprites.length===80")
+    check("redo restores bundled assets", "studioTest.project().sprites.length===85")
     page.locator("#useExplorer").click()
     modal()
     apply()
