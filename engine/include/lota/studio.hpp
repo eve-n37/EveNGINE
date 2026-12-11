@@ -5,6 +5,7 @@
 #include <iosfwd>
 #include <set>
 #include "lota/audio.hpp"
+#include "lota/sector3d.hpp"
 namespace lota {
 struct StudioFrame {
   Rect source;
@@ -180,6 +181,8 @@ class StudioGame {
 public:
   Project project;
   Atlas atlas;
+  bool fontLoaded = false;
+  bool loadFont(const std::string &fontPath);
   Color uiPanel{18, 28, 34, 230}, uiModal{18, 28, 34, 245}, uiText{219, 226, 211},
       uiAccent{233, 200, 138}, uiMuted{153, 181, 171}, uiSelection{48, 65, 49, 255};
   void loadAppearance(const Json &project);
@@ -377,6 +380,15 @@ public:
   void moveRaycast(const Input &input, float dt);
   bool inView(Vec2 point, float range) const;
   void drawRaycast(Canvas &canvas) const;
+  // 3D sector environments (sector3d.cpp).
+  std::map<std::string, SectorMap3D> sectorMaps;
+  float playerZ = 0, playerVz = 0, viewPitch = 0;
+  SectorMap3D loadSector3D(const Json &map) const;
+  bool wantsMouseLook() const;
+  void enterSector3D();
+  void moveSector3D(const Input &input, float dt);
+  Camera3D sectorCamera3D() const;
+  void drawSector3D(Canvas &canvas) const;
   int xpForLevel(int level) const;
   int levelFor(int experience) const;
   int levelBonus(int perLevel, int atLevel = 0) const;

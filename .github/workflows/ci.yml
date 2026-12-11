@@ -205,6 +205,19 @@ jobs:
           file "$app/Contents/Resources/linux-x86_64/runtime" | grep -q "ELF 64-bit LSB.*x86-64"
           file "$app/Contents/Resources/linux-x86_64/libSDL3.so.0" | grep -q "ELF 64-bit LSB shared object, x86-64"
           test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = "$version"
+          app3d=build/EveNGINE-Studio-3D.app
+          for binary in "$app3d/Contents/MacOS/EveNGINE-Studio-3D" "$app3d/Contents/Resources/Runtime"; do
+            archs=$(lipo -archs "$binary")
+            echo "$binary: $archs"
+            [[ " $archs " == *" arm64 "* && " $archs " == *" x86_64 "* ]]
+          done
+          for binary in "$app3d/Contents/MacOS/EveNGINE-Studio-3D" "$app3d/Contents/Resources/Runtime"; do
+            minimum=$(otool -l -arch all "$binary" | awk '/minos/ {print $2}' | sort -u)
+            echo "$binary: minimum macOS $minimum"
+            test "$minimum" = 12.0
+          done
+          test -f "$app3d/Contents/Frameworks/SDL3.framework/SDL3"
+          "$app3d/Contents/Resources/Runtime" --project editor/examples/Sector-Keep.eve --validate
           "$app/Contents/Resources/Runtime" --project editor/examples/Frontier-Watch.eve --validate
       - name: Package
         run: |
@@ -212,16 +225,17 @@ jobs:
           name="EveNGINE-Studio-v$version-macOS"
           mkdir -p "$name/Templates" "$name/Licenses"
           ditto build/EveNGINE-Studio.app "$name/EveNGINE-Studio.app"
+          ditto build/EveNGINE-Studio-3D.app "$name/EveNGINE-Studio-3D.app"
           cp editor/examples/*.eve "$name/Templates/"
           cp LICENSE "$name/Licenses/EveNGINE-LICENSE.txt"
           cp third_party/* "$name/Licenses/"
           cat > "$name/README.txt" <<EOF
           EveNGINE Studio $version for macOS (Apple Silicon and Intel)
 
-          Open EveNGINE-Studio.app. It needs macOS 12 or later. Apple Silicon is officially
-          supported; the Intel build is included but unofficial. The app isn't notarized, so the
-          first time, Control-click it and choose Open, or allow it under System Settings ->
-          Privacy & Security.
+          Open EveNGINE-Studio.app (2D editor) or EveNGINE-Studio-3D.app (3D sector editor).
+          Needs macOS 12 or later. Apple Silicon is officially supported; the Intel build is
+          included but unofficial. The apps aren't notarized, so the first time, Control-click
+          one and choose Open, or allow it under System Settings -> Privacy & Security.
 
           Templates/   editable example projects (open them with Open)
           EOF

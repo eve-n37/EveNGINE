@@ -23,6 +23,7 @@ public:
   virtual std::string takeKeyPress() { return {}; }
   virtual bool usingGamepad() const { return false; }
   virtual bool setFullscreen(bool enabled) { return false; }
+  virtual void setMouseLook(bool enabled) {}
   virtual bool audioAvailable() const { return false; }
   virtual std::string savePath(const std::string &project) = 0;
   virtual void idle() = 0;
