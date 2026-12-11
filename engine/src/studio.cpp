@@ -169,6 +169,10 @@ StudioGame::StudioGame(const std::string &path) {
       s.cells.push_back(v == 1 ? '#' : '.');
     if (style.kind != "topdown" || m.has("movement"))
       mapStyles[s.id] = style;
+    if (style.kind == "sector3d")
+      sectorMaps[s.id] = loadSector3D(m);
+    else
+      require(!m.has("sector3d"), "Only sector3d maps have a sector3d block");
     auto point = [&](const Json &p) {
       return Vec2{real(p["x"], 0, s.width * 16 - .001f, "point x"),
                   real(p["y"], 0, s.height * 16 - .001f, "point y")};
@@ -714,6 +718,8 @@ void StudioGame::update(const Input &incoming, float dt) {
     moveSide(in, dt);
   else if (style.kind == "raycast")
     moveRaycast(in, dt);
+  else if (style.kind == "sector3d")
+    moveSector3D(in, dt);
   else if (!riding.empty()) {
     drive(d, walkSpeed() * factor * vehicles.at(riding).speed, dt);
   } else {
@@ -752,7 +758,10 @@ void StudioGame::update(const Input &incoming, float dt) {
     Vec2 middle{o.position.x + r.w / 2, o.position.y + r.h / 2};
     float dist = std::hypot(feet.x - middle.x, feet.y - middle.y);
     // In first person, only what's in front of the player is in reach.
-    if (style.kind == "raycast" && o.kind != "collectible" && !inView(middle, 36))
+    bool fpLook =
+        style.kind == "raycast" ||
+        (style.kind == "sector3d" && sectorMaps.at(scene).camera.mode == "first_person");
+    if (fpLook && o.kind != "collectible" && !inView(middle, 36))
       continue;
     bool authored = std::any_of(events.begin(), events.end(), [&](auto &e) {
       return e.trigger == "interact" && e.scene + ":" + e.object == key;
@@ -825,15 +834,19 @@ void StudioGame::update(const Input &incoming, float dt) {
 }
 Canvas StudioGame::draw() const {
   Canvas c;
-  c.clear({31, 47, 42});
   auto s = liveScene(scene);
   auto &l = layers.at(scene);
   auto camera = cameraPosition();
   bool firstPerson = styleOf(scene).kind == "raycast";
+  bool is3d = styleOf(scene).kind == "sector3d";
+  if (is3d)
+    drawSector3D(c);
+  else
+    c.clear({31, 47, 42});
   if (firstPerson)
     drawRaycast(c);
   int left = int(camera.x) / 16, top = int(camera.y) / 16;
-  if (!firstPerson) {
+  if (!firstPerson && !is3d) {
     for (int y = top; y < std::min(s.height, top + 17); y++)
       for (int x = left; x < std::min(s.width, left + 27); x++) {
         int i = y * s.width + x;

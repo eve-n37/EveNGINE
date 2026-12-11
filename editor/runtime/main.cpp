@@ -60,6 +60,7 @@ struct Session {
       input.consume();
       accumulator -= lota::Tick;
     }
+    platform->setMouseLook(game.wantsMouseLook());
     platform->setMusic(game.music(), game.musicVolume * game.userMusic);
     for (auto &id : game.soundEvents)
       platform->playSound(game.audioAssets.at(id), game.sfxVolume * game.userEffects);

@@ -49,10 +49,15 @@ enum class Action {
 };
 struct Input {
   std::array<bool, static_cast<size_t>(Action::Count)> held{}, pressed{};
+  float lookX = 0, lookY = 0;
   void set(Action action, bool value);
   bool down(Action a) const { return held[static_cast<size_t>(a)]; }
   bool hit(Action a) const { return pressed[static_cast<size_t>(a)]; }
-  void consume() { pressed.fill(false); }
+  void consume() {
+    pressed.fill(false);
+    lookX = 0;
+    lookY = 0;
+  }
 };
 struct Atlas {
   int width = 0, height = 0;
@@ -113,6 +118,8 @@ std::vector<std::string> wrapText(const std::string &value, size_t width);
 class Canvas {
 public:
   std::vector<Draw> draws;
+  // Optional 400x240 RGBA software framebuffer (used by 3D sector maps), blitted before `draws`.
+  std::vector<Color> frame;
   void clear(Color color);
   void rect(Rect destination, Color color);
   void sprite(Rect source, Vec2 position, bool flip = false, Color tint = {});
