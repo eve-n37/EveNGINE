@@ -1,9 +1,14 @@
+#include <algorithm>
 #include "lota/platform.hpp"
 #include <SDL3/SDL.h>
 #define SDL_MAIN_HANDLED
 #include <SDL3/SDL_main.h>
 #include <stdexcept>
 #include <vector>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#include <sys/stat.h>
+#endif
 
 namespace lota {
 namespace {
@@ -19,6 +24,7 @@ class SDLPlatform final : public Platform {
   SDL_Gamepad *gamepad = nullptr;
   std::array<bool, size_t(Action::Count)> keyboard{}, controller{};
   bool running = true, closeConfirmation = false, closeRequested = false;
+  double lastSync = 0;
   bool customInput = false, padActive = false;
   std::string rawKey;
   std::map<Action, std::string> configuredKeys, configuredButtons;
@@ -119,11 +125,11 @@ class SDLPlatform final : public Platform {
   }
 
 public:
-  SDLPlatform(const Atlas &atlas, const std::string &title) {
+  SDLPlatform(const Atlas &atlas, const std::string &title, int scale) {
     SDL_SetMainReady();
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD))
       throw std::runtime_error(SDL_GetError());
-    window = SDL_CreateWindow(title.c_str(), Width * 3, Height * 3, SDL_WINDOW_RESIZABLE);
+    window = SDL_CreateWindow(title.c_str(), Width * scale, Height * scale, SDL_WINDOW_RESIZABLE);
     if (window)
       renderer = SDL_CreateRenderer(window, nullptr);
     if (renderer)
@@ -376,21 +382,38 @@ public:
     SDL_PutAudioStreamData(audio, wave.data(), int(wave.size() * sizeof(float)));
   }
   std::string savePath(const std::string &project) override {
+#ifdef __EMSCRIPTEN__
+    // The web page mounts browser storage (IndexedDB) at /saves before the game starts.
+    std::string folder = "/saves/" + project;
+    mkdir(folder.c_str(), 0755);
+    return folder + "/save.dat";
+#else
     char *path = SDL_GetPrefPath("LotAEngine", project.c_str());
     if (!path)
       throw std::runtime_error("Cannot find save directory");
     std::string result = std::string(path) + "save.dat";
     SDL_free(path);
     return result;
+#endif
   }
   void idle() override {
     pumpMusic();
+#ifdef __EMSCRIPTEN__
+    // The browser paces frames, so don't sleep. Copy saves to browser storage every few seconds;
+    // the page also does it when the player leaves.
+    double now = seconds();
+    if (now - lastSync > 2) {
+      lastSync = now;
+      emscripten_run_script("if (typeof eveSyncSaves === 'function') eveSyncSaves();");
+    }
+#else
     SDL_Delay(1);
+#endif
   }
 };
 } // namespace
-std::unique_ptr<Platform> createPlatform(const Atlas &atlas, const std::string &title) {
-  return std::make_unique<SDLPlatform>(atlas, title);
+std::unique_ptr<Platform> createPlatform(const Atlas &atlas, const std::string &title, int scale) {
+  return std::make_unique<SDLPlatform>(atlas, title, std::clamp(scale, 1, 6));
 }
 std::string defaultProjectPath() {
   const char *base = SDL_GetBasePath();

@@ -1,6 +1,8 @@
 #import <Cocoa/Cocoa.h>
 #import <WebKit/WebKit.h>
 #import "GameAppearance.h"
+#include "../export/linux_export.hpp"
+#include "../export/web_export.hpp"
 @interface StudioDelegate : NSObject <NSApplicationDelegate, NSWindowDelegate,
                                       WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate>
 @property NSWindow *window;
@@ -251,21 +253,48 @@
           return;
         }
       } else {
+        NSString *target = body[@"target"] ?: @"mac", *format = body[@"format"] ?: @"app";
+        if ([target isEqual:@"linux"] || [target isEqual:@"web"]) {
+          [self exportOther:request target:target project:body[@"project"] format:format];
+          return;
+        }
+        if (![target isEqual:@"mac"] || ![@[ @"app", @"zip", @"dmg" ] containsObject:format]) {
+          [self reply:request
+                 data:@{@"error" : @"This copy of Studio can't make that kind of export."}];
+          return;
+        }
+        NSString *name = EveExportAppName(body[@"project"]);
         NSSavePanel *panel = [NSSavePanel savePanel];
-        panel.allowedFileTypes = @[ @"app" ];
-        panel.nameFieldStringValue = @"My Adventure.app";
+        panel.allowedFileTypes = @[ format ];
+        panel.nameFieldStringValue = [name stringByAppendingPathExtension:format];
         if ([panel runModal] != NSModalResponseOK) {
           [self reply:request data:@{@"cancelled" : @YES}];
           return;
         }
-        NSURL *destination = panel.URL;
-        BOOL ok = EveExportGame(
-            body[@"project"], [self.resources URLByAppendingPathComponent:@"Runtime"],
-            [self.resources URLByAppendingPathComponent:@"font.pam"],
-            [[self.resources.URLByDeletingLastPathComponent
-                URLByAppendingPathComponent:@"Frameworks"]
-                URLByAppendingPathComponent:@"SDL3.framework"],
-            [self.resources URLByAppendingPathComponent:@"Studio.icns"], destination, &error);
+        NSURL *destination = panel.URL, *folder = nil;
+        // Packages are made from an app exported to a temporary folder first.
+        NSURL *app = destination;
+        if (![format isEqual:@"app"]) {
+          folder = [NSFileManager.defaultManager.temporaryDirectory
+              URLByAppendingPathComponent:[@"eve-export-"
+                                              stringByAppendingString:NSUUID.UUID.UUIDString]];
+          [NSFileManager.defaultManager createDirectoryAtURL:folder
+                                 withIntermediateDirectories:YES
+                                                  attributes:nil
+                                                       error:nil];
+          app = [folder URLByAppendingPathComponent:[name stringByAppendingPathExtension:@"app"]];
+        }
+        BOOL ok =
+            EveExportGame(body[@"project"], [self.resources URLByAppendingPathComponent:@"Runtime"],
+                          [self.resources URLByAppendingPathComponent:@"font.pam"],
+                          [[self.resources.URLByDeletingLastPathComponent
+                              URLByAppendingPathComponent:@"Frameworks"]
+                              URLByAppendingPathComponent:@"SDL3.framework"],
+                          [self.resources URLByAppendingPathComponent:@"Studio.icns"], app, &error);
+        if (ok && folder)
+          ok = EvePackageGame(app, format, name, destination, &error);
+        if (folder)
+          [NSFileManager.defaultManager removeItemAtURL:folder error:nil];
         if (ok) {
           [self reply:request
                  data:@{
@@ -281,6 +310,81 @@
                                 code:3
                             userInfo:@{NSLocalizedDescriptionKey : @"Unknown editor action"}];
   [self reply:request data:@{@"error" : error.localizedDescription ?: @"Operation failed"}];
+}
+// Exports a Linux game (folder or .tar.gz) or a web game (folder or .zip) with the shared C++
+// exporters. Release builds carry the Linux runtime and SDL3 in Resources/linux-x86_64 and the web
+// runtime in Resources/web.
+- (void)exportOther:(id)request
+             target:(NSString *)target
+            project:(NSDictionary *)project
+             format:(NSString *)format {
+  BOOL web = [target isEqual:@"web"];
+  NSArray *formats = web ? @[ @"zip", @"folder" ] : @[ @"tar.gz", @"folder" ];
+  if (![formats containsObject:format]) {
+    [self reply:request data:@{@"error" : @"This copy of Studio can't make that kind of export."}];
+    return;
+  }
+  NSURL *runtimeFolder =
+      [self.resources URLByAppendingPathComponent:web ? @"web" : @"linux-x86_64"];
+  NSArray *needed =
+      web ? @[ @"evengine.js", @"evengine.wasm", @"index.html" ] : @[ @"runtime", @"libSDL3.so.0" ];
+  for (NSString *file in needed)
+    if (![NSFileManager.defaultManager
+            fileExistsAtPath:[runtimeFolder URLByAppendingPathComponent:file].path]) {
+      NSString *message = web ? @"This copy of Studio doesn't include the web runtime. Release "
+                                @"downloads of Studio do."
+                              : @"This copy of Studio doesn't include the Linux runtime. Release "
+                                @"downloads of Studio do.";
+      [self reply:request data:@{@"error" : message}];
+      return;
+    }
+  NSError *error = nil;
+  NSData *json = [NSJSONSerialization dataWithJSONObject:project
+                                                 options:NSJSONWritingPrettyPrinted
+                                                   error:&error];
+  if (!json) {
+    [self reply:request data:@{@"error" : error.localizedDescription ?: @"Invalid project."}];
+    return;
+  }
+  BOOL packed = ![format isEqual:@"folder"];
+  NSString *name = EveExportAppName(project);
+  NSString *extension = packed ? [@"." stringByAppendingString:format] : @"";
+  NSSavePanel *panel = [NSSavePanel savePanel];
+  panel.title = web ? @"Export web game" : @"Export Linux game";
+  panel.nameFieldStringValue = [(web && !packed ? [name stringByAppendingString:@" (web)"] : name)
+      stringByAppendingString:extension];
+  if ([panel runModal] != NSModalResponseOK) {
+    [self reply:request data:@{@"cancelled" : @YES}];
+    return;
+  }
+  NSURL *destination = panel.URL;
+  if (packed && ![destination.lastPathComponent hasSuffix:extension])
+    destination = [destination.URLByDeletingLastPathComponent
+        URLByAppendingPathComponent:[destination.lastPathComponent
+                                        stringByAppendingString:extension]];
+  NSString *text = [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding];
+  const char *font =
+                 [self.resources URLByAppendingPathComponent:@"font.pam"].fileSystemRepresentation,
+             *icon = [self.resources URLByAppendingPathComponent:@"studio.png"]
+                         .fileSystemRepresentation;
+  char message[1024] = {0};
+  int ok =
+      web ? eveExportWebGame(text.UTF8String, runtimeFolder.fileSystemRepresentation, font, icon,
+                             destination.fileSystemRepresentation, packed, message, sizeof message)
+          : eveExportLinuxGame(
+                text.UTF8String,
+                [runtimeFolder URLByAppendingPathComponent:@"runtime"].fileSystemRepresentation,
+                font,
+                [runtimeFolder URLByAppendingPathComponent:@"libSDL3.so.0"]
+                    .fileSystemRepresentation,
+                icon, destination.fileSystemRepresentation, packed, message, sizeof message);
+  if (!ok) {
+    [self reply:request data:@{@"error" : @(message)}];
+    return;
+  }
+  [self reply:request
+         data:@{@"message" : [@"Exported " stringByAppendingString:destination.lastPathComponent]}];
+  [NSWorkspace.sharedWorkspace activateFileViewerSelectingURLs:@[ destination ]];
 }
 - (BOOL)windowShouldClose:(NSWindow *)sender {
   if (!self.hasUnsavedChanges)

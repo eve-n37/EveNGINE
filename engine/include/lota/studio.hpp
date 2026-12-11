@@ -15,7 +15,23 @@ struct StudioClip {
   std::vector<StudioFrame> frames;
 };
 struct StudioLayer {
-  std::vector<int> base, detail, water;
+  // collision is 0 (open) or 1 (solid); sidescroller maps also use 2 (one-way platform),
+  // 3 (ladder) and 4 (hazard).
+  std::vector<int> base, detail, water, collision;
+};
+// Moves `velocity` towards `target`. From a standstill it reaches `top` in `accelerate` seconds,
+// and from `top` it stops in `brake` seconds; 0 changes speed at once.
+Vec2 approach(Vec2 velocity, Vec2 target, float top, float accelerate, float brake, float dt);
+// How a map plays: top-down (the default), a sidescrolling platformer or a first-person raycast
+// view. See docs/STYLES.md.
+struct StudioMapStyle {
+  std::string kind = "topdown";
+  float gravity = 900, jump = 48;                         // sidescroller, in pixels
+  Color floor{70, 62, 56, 255}, ceiling{30, 32, 44, 255}; // raycast
+  float viewDistance = 192;                               // raycast: pixels until walls fade out
+  // Movement, for any style: walking speed (0 uses the game's), seconds to reach it and to stop,
+  // and how fast first-person maps turn (radians a second).
+  float speed = 0, acceleration = 0, braking = 0, turn = 140 * 3.14159265f / 180;
 };
 struct StudioItem {
   std::string name, icon;
@@ -55,12 +71,14 @@ struct StudioCondition {
   std::string kind, target, state;
   int quantity = 1;
   bool value = true;
+  float from = 0, to = 0; // "time" conditions: hours, wrapping past midnight when from > to
 };
 struct StudioEventAction {
   std::string type, target, text;
   int quantity = 1;
   bool value = true;
   Vec2 arrival;
+  float amount = 0; // setTime: the hour
 };
 struct StudioEvent {
   std::string id, name, trigger, scene, object;
@@ -111,6 +129,46 @@ struct StudioOffer {
 struct StudioShop {
   std::string currency;
   std::vector<StudioOffer> offers;
+};
+// 1.2 world features: time of day, weather, puzzles, leveling, cutscenes and vehicles.
+struct StudioTimeSettings {
+  bool enabled = false, showClock = false;
+  float dayLength = 600, startHour = 8, strength = .55f;
+  Color night{20, 28, 64, 255};
+};
+struct StudioPlate {
+  std::string flag;
+  std::vector<std::string> targets; // doors on the same map
+  bool sticky = false;
+};
+struct StudioVehicle {
+  float speed = 1.5f;
+  // Seconds to reach top speed from a standstill, and to stop again. 0 is instant.
+  float acceleration = 0, braking = 0;
+  bool water = false; // boats move on water only; land vehicles stay out of it
+};
+struct StudioLeveling {
+  bool enabled = false;
+  int maxLevel = 20, firstLevel = 10, health = 2, attack = 1, defense = 0;
+  float growth = 1.5f;
+};
+struct StudioCutsceneStep {
+  std::string type, actor, text, speaker, target, direction;
+  Vec2 point;
+  float seconds = 1, speed = 48;
+  bool dark = true, value = true, reset = false;
+};
+struct StudioCutscene {
+  std::string id, name, scene;
+  std::vector<StudioCutsceneStep> steps;
+};
+struct StudioWorldState {
+  float hour = 8;
+  std::map<std::string, std::string> weather;
+  std::map<std::string, Vec2> moved;
+  std::set<std::string> latched, plateDoors;
+  std::string riding;
+  int xp = 0;
 };
 struct StudioAdventureState {
   int health = 10;
@@ -172,7 +230,9 @@ public:
       frontend = "playing", settingsReturn = "title", confirmAction, pendingBinding;
   std::string titleArtwork, titleLabel, subtitle, menuNew = "New game", menuContinue = "Continue",
                                                   menuSettings = "Settings", menuQuit = "Quit";
-  int menuIndex = 0;
+  int menuIndex = 0, windowScale = 3;
+  std::string appName;
+  bool defaultFullscreen = false;
   bool canContinue = false, progressDirty = false, fullscreen = false, frontendStarted = false,
        controllerMode = false, eventBlocked = false;
   float userMusic = 1, userEffects = 1, typewriterSpeed = 0, dialogueTime = 0;
@@ -228,7 +288,7 @@ public:
   void drawAdventure(Canvas &canvas) const;
   void respawnPlayer();
   void writeAdventure(std::ostream &out) const;
-  StudioAdventureState readAdventure(std::istream &input, int version = 6) const;
+  StudioAdventureState readAdventure(std::istream &input, int version = 6, int level = 0) const;
   void restoreAdventure(const StudioAdventureState &state);
   // 1.1 adventure expansion: equipment, ranged combat, factions, actor animations, timers.
   std::map<std::string, StudioEquipment> equipment;
@@ -239,7 +299,7 @@ public:
   void loadExpansion(const Json &project);
   void loadActorExtras(StudioActor &actor, const Json &object);
   int playerMaxHealth() const;
-  int maxHealthWith(const std::map<std::string, std::string> &gear) const;
+  int maxHealthWith(const std::map<std::string, std::string> &gear, int atLevel = 0) const;
   int playerAttackDamage() const;
   int playerDefense() const;
   const StudioEquipment *weapon() const;
@@ -254,6 +314,81 @@ public:
   void damageActor(const std::string &key, int damage, bool byPlayer);
   void updateTimers(float dt);
   bool actorFrame(const std::string &key, Rect &frame) const;
+  // 1.2 world features (engine/src/world.cpp).
+  StudioTimeSettings timeSettings;
+  float hour = 8, ambientClock = 0;
+  std::map<std::string, std::string> mapWeather, weatherOverride;
+  std::set<std::string> indoorMaps;
+  std::set<std::string> blocks;
+  std::map<std::string, StudioPlate> plates;
+  std::map<std::string, StudioVehicle> vehicles;
+  std::map<std::string, Vec2> movedObjects;
+  std::set<std::string> pressedPlates, latchedPlates, plateDoors;
+  std::string riding, pushTarget;
+  Vec2 rideVelocity{};
+  float pushClock = 0;
+  StudioLeveling leveling;
+  int xp = 0, level = 1;
+  std::map<std::string, int> enemyXp, questXp;
+  std::map<std::string, StudioCutscene> cutscenes;
+  std::string cutscene;
+  size_t cutsceneStep = 0;
+  float cutsceneClock = 0, fade = 0, fadeFrom = 0;
+  bool cameraOverride = false;
+  Vec2 cameraFrom, cameraTo, cameraNow;
+  bool hasWorld() const;
+  void loadWorld(const Json &project);
+  void loadWorldLate(const Json &project);
+  void resetWorld();
+  void updateClock(float dt);
+  std::string weatherAt(const std::string &map) const;
+  float darkness() const;
+  bool timeBetween(float from, float to) const;
+  Vec2 cameraPosition() const;
+  void drawWorld(Canvas &canvas, Vec2 camera) const;
+  void drawWorldHud(Canvas &canvas) const;
+  bool updatePush(Vec2 attempted, Vec2 before, float dt);
+  bool pushBlock(const std::string &key, Vec2 direction);
+  void updatePlates();
+  void resetPuzzle(const std::string &map);
+  bool board(const std::string &key);
+  bool leaveVehicle();
+  bool rideAllowed(const Scene &collision, Vec2 at, const StudioVehicle &vehicle) const;
+  Vec2 ride(Vec2 from, Vec2 delta);
+  // Speeds up or slows the vehicle towards `direction` at `top` pixels a second, then moves it.
+  void drive(Vec2 direction, float top, float dt);
+  Rect objectBounds(const std::string &map, const Object &object) const;
+  // Gameplay styles (styles.cpp).
+  std::map<std::string, StudioMapStyle> mapStyles;
+  std::string styleScene; // the map the style state below belongs to
+  Vec2 sideVelocity{}, safeFeet{}, walkVelocity{};
+  float forwardSpeed = 0;
+  float walkSpeed() const;
+  bool grounded = false, climbing = false, jumpHeld = false;
+  float coyoteClock = 0, jumpBuffer = 0, viewAngle = 0;
+  const StudioMapStyle &styleOf(const std::string &map) const;
+  StudioMapStyle loadMapStyle(const Json &map) const;
+  void checkStyles() const;
+  void enterStyle();
+  int sideCell(int x, int y) const;
+  Rect sideBody(Vec2 at) const;
+  bool sideStanding(const Scene &collision, Vec2 at) const;
+  void moveSide(const Input &input, float dt);
+  void moveRaycast(const Input &input, float dt);
+  bool inView(Vec2 point, float range) const;
+  void drawRaycast(Canvas &canvas) const;
+  int xpForLevel(int level) const;
+  int levelFor(int experience) const;
+  int levelBonus(int perLevel, int atLevel = 0) const;
+  void gainXp(int amount);
+  void startCutscene(const std::string &id);
+  bool updateCutscene(const Input &input, float dt);
+  void finishCutscene();
+  bool applyCutsceneStep(const StudioCutsceneStep &step, float dt, bool instant);
+  void drawCutscene(Canvas &canvas) const;
+  void writeWorld(std::ostream &out) const;
+  StudioWorldState readWorld(std::istream &in) const;
+  void restoreWorld(const StudioWorldState &state);
   explicit StudioGame(const std::string &path);
   void update(const Input &input, float dt);
   Canvas draw() const;

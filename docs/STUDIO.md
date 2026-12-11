@@ -18,7 +18,9 @@ Open `EveNGINE-Studio.app` and choose **New**. Pick a template:
 
 To try every feature together, use **Open** on `Adventure-Candidate.eve` (in the download's
 Templates folder, or `editor/examples/` in the source). `Frontier-Watch.eve` adds the 1.1
-features: equipment, a sling, rival factions and an animated NPC.
+features: equipment, a sling, rival factions and an animated NPC. `Lantern-Isles.eve` adds day and
+night, weather, a push-block puzzle, leveling, a cutscene, a boat and a cart (see the
+[world guide](WORLD.md)).
 
 A project is a single `.eve` file. All artwork, maps, stamps, audio and settings live inside it, so
 you can move or share it on its own. Older `.lota` files still open.
@@ -62,6 +64,7 @@ Pick a tile, then use **Brush**, **Erase** or **Fill**. A whole brush stroke und
 
 - **Object**: pick a sprite, choose Object, then click to place it. Set its behaviour (sign, NPC,
   chest, door and so on) in the inspector. See the [story guide](STORY.md#objects-and-interactions).
+  Push blocks, pressure plates and vehicles are covered in the [world guide](WORLD.md).
 - **Spawn**: where the player starts. The player's 10 × 7 pixel foot area must be clear.
 - **Exit**: a trigger that sends the player to another map. Set its size, destination and arrival
   position in the inspector. For a return trip, add an exit on the other map too.
@@ -161,8 +164,9 @@ need to keep the original file.
 
 ### Built-in library
 
-**Artwork → Built-in library** has 110 original assets (48 tiles and 62 sprites) in seven packs:
-outdoors, interiors, dungeon, nature, village, characters and items. There are also eight map
+**Artwork → Built-in library** has 122 original assets (55 tiles and 67 sprites) in nine packs:
+outdoors, interiors, dungeon, nature, village, characters, items, puzzles & travel, and platforms &
+caves. There are also eight map
 stamps. Search, filter, and import a single item or everything shown. Imports bring along anything
 they depend on (such as open-door sprites or a stamp's tiles) and undo as one step.
 
@@ -214,17 +218,40 @@ area is actually reachable, so playtest your routes.
 (even unsaved changes). On Linux, playtests open in their own window, just like on a Mac. Closing Studio also closes its playtests. Press **F3** in a playtest to show
 collision, water, the player's feet, exits and frame timing.
 
-**Export app** builds a standalone game after validating the project. It doesn't need Studio, a
-browser or a compiler to run, and a failed export leaves any earlier export untouched.
+**Export** validates the project, then asks for a platform and format. The game it builds doesn't
+need Studio, a browser or a compiler to run, and a failed export leaves any earlier export
+untouched. Names, versions and window settings come from **Game → Setup → Export** (see the
+[game setup guide](GAME-SETUP.md#export-settings)).
 
-- **On a Mac**, you get an `.app` with your project, the runtime, the font and SDL3. If an app
-  already exists at that location, macOS asks before replacing it. Exported games run on macOS 12
-  or later.
-- **On Linux**, you get a folder named after what you type. It holds the game (an executable named
-  after the project ID), its project, the font, its own copy of SDL3 in `lib/`, `icon.png` and a
-  README. Keep the files together; the folder can be moved or zipped up. Players run
-  `./install-desktop-entry.sh` to add the game to their application menu. Exported games need only
-  a standard desktop Linux with X11 or Wayland, not WebKitGTK.
+- **On a Mac**, choose a format:
+  - **App**: an `.app` with your project, the runtime, the font and SDL3.
+  - **ZIP archive**: the app in a `.zip`, ready to upload to a store such as
+    [itch.io](https://itch.io).
+  - **Disk image (.dmg)**: the app plus a shortcut to Applications, so players drag it across to
+    install it.
+
+  If a file already exists at that location, macOS asks before replacing it. Exported games run on
+  macOS 12 or later.
+- **For Linux** (from a Mac or from Linux), choose a format:
+  - **Archive (.tar.gz)**: the game folder in a compressed archive. Use this to share the game,
+    especially from a Mac: it keeps the permissions that let players run the game.
+  - **Folder**: the game folder itself.
+
+  The folder holds the game (an executable named after the project ID), its project, the font, its
+  own copy of SDL3 in `lib/`, `icon.png` and a README. Keep the files together. Players run
+  `./install-desktop-entry.sh` to add the game to their application menu. Exported games need an
+  x86_64 desktop Linux with X11 or Wayland, but not WebKitGTK. Linux export from a Mac uses the
+  Linux runtime that release downloads of Studio include.
+- **For a web browser**, choose a format:
+  - **ZIP**: everything in a `.zip` with `index.html` at the top, ready to upload to
+    [itch.io](https://itch.io) (create an HTML project and tick **This file will be played in the
+    browser**) or a similar site.
+  - **Folder**: the same files in a folder, to put on any web host.
+
+  Players click **Play** to start, which also lets the browser play sound. Saves stay in the
+  player's browser. Web games have to be opened through a web server: double-clicking
+  `index.html` won't work. To try one on your own computer, run `python3 -m http.server` in its
+  folder and open [http://localhost:8000](http://localhost:8000).
 
 You can also export from a terminal on Linux:
 

@@ -4,6 +4,29 @@
 
 ## Unreleased (development)
 
+- **Gameplay styles**: each map plays top-down, as a sidescroller or in first person, set in the map inspector. One game can mix all three. See the [gameplay styles guide](docs/STYLES.md).
+- **Sidescroller maps**: gravity and jump height per map, jumps that go higher while held, a short grace period for late jumps and early presses, and three new collision kinds painted in Studio: one-way ledges, ladders and hazards that send the player back to safe ground.
+- **First-person maps**: a raycast view with walls textured from the map's tiles, shaded floor and ceiling colours, a view distance, and objects and characters drawn as pictures facing the player. Talking and using things works on whatever is in front of the player.
+- **Movement tuning** per map, in every style: walking speed, seconds to reach it, seconds to stop and, on first-person maps, turning speed. Maps without it keep the game's speed and instant starts and stops.
+- Dialogue, items, chests, doors, quests and events work in every style. Combat, push blocks, pressure plates and vehicles stay top-down, and Studio reports them on other maps.
+- New **Platforms & caves** built-in pack (sky, cave, ground and rock tiles, a ladder, a ledge and spikes), and a cave and a crypt in the `Lantern-Isles.eve` sample.
+- **Day and night**: a clock with a configurable day length, a night colour and an optional HUD clock; indoor maps stay lit. Events get a **Time of day** condition and a **Set the time** action.
+- **Weather**: rain, snow or fog per map, changeable during play with the **Change weather** action.
+- **Puzzles**: push blocks that move a tile at a time, and pressure plates that set a flag and open doors while pressed (or for good). **Reset push blocks** puts a map's blocks back.
+- **Leveling**: XP from enemies, quests and the **Give XP** action raises the level, adding health, attack and defence per level.
+- **Cutscenes**: Story → Cutscenes builds sequences of lines, moves, turns, camera pans, fades, waits, sounds and flags, played by the **Play cutscene** action and skippable with the pause key.
+- **Vehicles**: boats (water only) and carts (land only) with a top speed (0.25 to 6 times walking), time to reach it and time to coast to a stop. E gets in and out.
+- **A bigger font**: real lowercase letters, every ASCII symbol (`" # $ & * + ; < > @ [ \ ] ^ _ { | } ~` used to show as `?`), accented letters, curly quotes and dashes, and game symbols such as `♥ ★ → ♪ ✓`. Game text is read as UTF-8, and text limits, wrapping and the typewriter reveal count characters rather than bytes. `tools/make_font.py` builds the font.
+- New **Puzzles & travel** built-in pack (push block, pressure plate, boat, handcart), the `Lantern-Isles.eve` sample and the [World guide](docs/WORLD.md).
+- Save format 7 for projects that use these features. Other projects keep writing formats 4 and 6, and all earlier saves load.
+- **Export settings** in Game → Setup → Export: app name, bundle ID, version, window size, start fullscreen and Mac architecture (universal, Apple Silicon only or Intel only). They're saved in the project as an optional `export` block. Projects without one export as before, except the default app version is now `1.0.0` instead of the engine version.
+- **Export** (was **Export app**) asks for a platform and format. On a Mac it can make an app, a `.zip` or a `.dmg` with an Applications shortcut. Single-architecture exports are thinned by Studio itself, so it needs no developer tools.
+- **Linux export from a Mac**: Mac Studio now includes the Linux runtime and SDL3, and exports Linux games as a `.tar.gz` (the default, which keeps executable permissions) or a folder. Linux Studio gets the `.tar.gz` option too. Exported Linux games use the app name from the export settings.
+- **Web export**: Studio exports games that run in a browser, as a `.zip` for [itch.io](https://itch.io) and similar sites or as a folder. The runtime is built with Emscripten (`web/CMakeLists.txt`); saves are kept in the browser's IndexedDB. CI builds it, plays an exported game in Chromium and bundles the runtime into both Studio apps (`-DEVE_WEB_RUNTIME_DIR`).
+- The runtime's main loop now runs one frame at a time, which the browser build needs. Native behaviour is unchanged.
+- The Linux exporter moved to `editor/export/` and is shared by both apps. It writes icons with a small built-in PNG encoder instead of gdk-pixbuf, so it no longer needs GTK.
+- Engine: `createPlatform` takes an optional window scale (default 3). Exported games honour the project's window size and fullscreen default.
+- Studio: removed the decorative taglines above each workspace heading, under the logo and in the canvas footer, and made corners squarer (3px for controls, 4px for panels and dialogs, from a shared `--radius` scale).
 - **Linux AppImage**: `EveNGINE-Studio-v<version>-linux-x86_64.AppImage` is a single file that brings its own WebKitGTK and GTK 3, for SteamOS and other systems where WebKitGTK can't be installed. `tools/package_appimage.py` builds it, and CI tests it with the system WebKitGTK uninstalled. Releases now include it.
 - New `docs/LINUX.md` covers installing Studio on each distribution, including SteamOS and other read-only systems.
 - Linux Studio resolves relative command-line paths against the folder it was started from even when its working folder differs (as in the AppImage).
