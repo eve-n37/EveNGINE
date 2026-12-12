@@ -12,5 +12,9 @@ it is not a fork of Godot or SDL. No proprietary Nintendo game assets are used.
   frameworks. They do not embed a C++ runtime. The retained v0.3.0 notices are
   included for historical SDK files; new Mac builds use Clang/LLVM 18.1.3.
 
-The authoring and packaging tools themselves are not included in the runtime.
+- EveNGINE Studio 3D (authoring editor): Dear ImGui 1.91.9 (MIT License,
+  reproduced in `DearImGui-LICENSE.txt`) and Droid Sans (`DroidSans.ttf`,
+  Apache License 2.0, reproduced in `DroidSans-LICENSE.txt`).
+
+The authoring and packaging tools themselves are not included in the game runtime.
 Original sample and built-in artwork is included under `editor`; the built-in generator is `editor/assets/build_assets.py`. Original engine code and sample content are distributed under the MIT License in the repository root.

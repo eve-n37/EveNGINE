@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <mutex>
 #include <string>
@@ -151,6 +152,21 @@ fs::path findFontFile() {
   });
 }
 
+fs::path findUiFontFile() {
+  const char *base = SDL_GetBasePath();
+  fs::path dir = base ? fs::path(base) : fs::current_path();
+  return findExisting({
+      dir / "DroidSans.ttf",
+      dir / ".." / "Resources" / "DroidSans.ttf",
+      dir / "resources" / "DroidSans.ttf",
+      "/System/Library/Fonts/Supplemental/Arial.ttf",
+      "/System/Library/Fonts/Supplemental/Verdana.ttf",
+      "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+      "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+      "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+  });
+}
+
 bool launchPlaytest(const fs::path &runtime, const fs::path &projectFile,
                     const std::string &sceneId, std::string &status
 #if !defined(_WIN32)
@@ -237,36 +253,24 @@ void applyStudioTheme() {
 
 StudioFonts loadStudioFonts(ImGuiIO &io, float dpiScale) {
   StudioFonts fonts;
-  std::string fontPath;
-  const std::vector<fs::path> candidates = {
-      "/System/Library/Fonts/SFNS.ttf",
-      "/System/Library/Fonts/Supplemental/Arial.ttf",
-      "/System/Library/Fonts/HelveticaNeue.ttc",
-      "/System/Library/Fonts/Helvetica.ttc",
-      "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-      "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
-      "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
-  };
-  for (const auto &p : candidates) {
-    std::error_code ec;
-    if (fs::exists(p, ec)) {
-      fontPath = p.string();
-      break;
-    }
-  }
+  std::string fontPath = findUiFontFile().string();
+  static const ImWchar kUiGlyphRanges[] = {0x0020, 0x00FF, 0x2010, 0x2027, 0};
   auto addSized = [&](float px) -> ImFont * {
-    ImFontConfig cfg;
-    cfg.RasterizerDensity = dpiScale;
-    cfg.OversampleH = 2;
-    cfg.OversampleV = 1;
     ImFont *f = nullptr;
-    if (!fontPath.empty())
-      f = io.Fonts->AddFontFromFileTTF(fontPath.c_str(), px, &cfg);
+    if (!fontPath.empty()) {
+      ImFontConfig cfg;
+      cfg.RasterizerDensity = dpiScale;
+      cfg.OversampleH = 2;
+      cfg.OversampleV = 1;
+      f = io.Fonts->AddFontFromFileTTF(fontPath.c_str(), px, &cfg, kUiGlyphRanges);
+    }
     if (!f) {
-      cfg.SizePixels = px;
-      cfg.OversampleH = 1;
-      cfg.PixelSnapH = true;
-      f = io.Fonts->AddFontDefault(&cfg);
+      ImFontConfig defCfg;
+      defCfg.RasterizerDensity = dpiScale;
+      defCfg.SizePixels = std::round(px);
+      defCfg.OversampleH = 1;
+      defCfg.PixelSnapH = true;
+      f = io.Fonts->AddFontDefault(&defCfg);
     }
     return f;
   };
@@ -275,6 +279,35 @@ StudioFonts loadStudioFonts(ImGuiIO &io, float dpiScale) {
   fonts.small = addSized(11.0f);
   io.FontDefault = fonts.body;
   return fonts;
+}
+
+bool saveRendererPpm(SDL_Renderer *renderer, const std::string &outPath) {
+  SDL_Surface *raw = SDL_RenderReadPixels(renderer, nullptr);
+  if (!raw)
+    return false;
+  SDL_Surface *rgb = SDL_ConvertSurface(raw, SDL_PIXELFORMAT_RGB24);
+  SDL_DestroySurface(raw);
+  if (!rgb)
+    return false;
+
+  fs::path p(outPath);
+  if (p.has_parent_path()) {
+    std::error_code ec;
+    fs::create_directories(p.parent_path(), ec);
+  }
+  std::ofstream out(outPath, std::ios::binary);
+  if (!out) {
+    SDL_DestroySurface(rgb);
+    return false;
+  }
+  out << "P6\n" << rgb->w << " " << rgb->h << "\n255\n";
+  for (int y = 0; y < rgb->h; ++y) {
+    out.write(static_cast<const char *>(rgb->pixels) + size_t(y) * size_t(rgb->pitch),
+              std::streamsize(rgb->w) * 3);
+  }
+  bool ok = bool(out.good());
+  SDL_DestroySurface(rgb);
+  return ok;
 }
 
 void drawSectionHeader(const StudioFonts &fonts, const char *title) {
@@ -294,17 +327,6 @@ void beginField(const StudioFonts &fonts, const char *label) {
 void endField() {
   ImGui::PopStyleColor();
   ImGui::Dummy(ImVec2(0.0f, 3.0f));
-}
-
-bool primaryButton(const char *label, ImVec2 size = ImVec2(0, 0)) {
-  ImGui::PushStyleColor(ImGuiCol_Button, kAccent);
-  ImGui::PushStyleColor(ImGuiCol_ButtonHovered, kAccentHover);
-  ImGui::PushStyleColor(ImGuiCol_ButtonActive, kAccent);
-  ImGui::PushStyleColor(ImGuiCol_Border, kAccent);
-  ImGui::PushStyleColor(ImGuiCol_Text, kAccentText);
-  bool clicked = ImGui::Button(label, size);
-  ImGui::PopStyleColor(5);
-  return clicked;
 }
 
 bool toggleButton(const char *label, bool active, ImVec2 size = ImVec2(0, 0)) {
@@ -360,7 +382,7 @@ bool navTabButton(const char *label, bool active, const StudioFonts &fonts) {
   if (hovered && !active)
     dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), IM_COL32(255, 255, 255, 8));
   ImVec2 tp(p.x + 17.0f, p.y + (h - fonts.body->FontSize) * 0.5f);
-  dl->AddText(fonts.body, fonts.body->FontSize, tp, active ? kTextU32 : kMutedU32, label);
+  dl->AddText(fonts.body, fonts.body->FontSize, tp, active ? kAccentU32 : kMutedU32, label);
   if (active)
     dl->AddRectFilled(ImVec2(p.x, p.y + h - 2.0f), ImVec2(p.x + w, p.y + h), kAccentU32);
   return clicked;
@@ -416,6 +438,8 @@ bool tileCombo(const char *label, int &tileIndex, const std::vector<std::string>
 
 int main(int argc, char **argv) {
   bool smokeMode = false;
+  std::string captureUiPath;
+  float testScale = 0.0f;
   std::string initialProject;
   for (int i = 1; i < argc; ++i) {
     std::string arg = argv[i];
@@ -424,6 +448,16 @@ int main(int argc, char **argv) {
       return 0;
     } else if (arg == "--smoke") {
       smokeMode = true;
+    } else if (arg == "--capture-ui" && i + 1 < argc) {
+      captureUiPath = argv[++i];
+      smokeMode = true;
+    } else if (arg == "--test-scale" && i + 1 < argc) {
+      try {
+        testScale = std::clamp(std::stof(argv[++i]), 1.0f, 3.0f);
+      } catch (...) {
+        std::cerr << "Invalid --test-scale value\n";
+        return 1;
+      }
     } else if (initialProject.empty() && !arg.empty() && arg[0] != '-') {
       initialProject = arg;
     }
@@ -452,8 +486,31 @@ int main(int argc, char **argv) {
   }
   SDL_SetRenderVSync(renderer, 1);
 
+  SDL_Texture *hiDpiTarget = nullptr;
+  if (testScale > 0.0f) {
+    hiDpiTarget = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET,
+                                    int(std::lround(1360.0f * testScale)),
+                                    int(std::lround(860.0f * testScale)));
+    if (!hiDpiTarget) {
+      std::cerr << "SDL_CreateTexture(hiDpiTarget) failed: " << SDL_GetError() << "\n";
+      SDL_DestroyRenderer(renderer);
+      SDL_DestroyWindow(window);
+      SDL_Quit();
+      return 1;
+    }
+  }
+
   float rawScale = SDL_GetWindowDisplayScale(window);
-  float dpiScale = std::clamp(rawScale > 0.0f ? rawScale : 1.0f, 1.0f, 3.0f);
+  {
+    int lw = 0, lh = 0, pw = 0, ph = 0;
+    SDL_GetWindowSize(window, &lw, &lh);
+    SDL_GetWindowSizeInPixels(window, &pw, &ph);
+    if (lw > 0 && pw > 0)
+      rawScale = float(pw) / float(lw);
+  }
+  float dpiScale =
+      testScale > 0.0f ? testScale : std::clamp(rawScale > 0.0f ? rawScale : 1.0f, 1.0f, 3.0f);
+  float loadedDpiScale = dpiScale;
 
   SDL_Texture *previewTex = SDL_CreateTexture(
       renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING, lota::Width, lota::Height);
@@ -532,6 +589,7 @@ int main(int argc, char **argv) {
   // 2D Sector canvas view state (world px -> screen px).
   lota::Vec2 pan{120.0f, 80.0f};
   float zoom = 2.0f;
+  bool needsCanvasFit = true;
   int draggingVertex = -1;
   int draggingObject = -1;
   std::vector<lota::Vec2> drawPoints;
@@ -682,6 +740,7 @@ int main(int argc, char **argv) {
 
   bool running = true;
   int smokeFrames = 0;
+  int exitCode = 0;
 
   while (running) {
 #if !defined(_WIN32)
@@ -701,6 +760,11 @@ int main(int argc, char **argv) {
         running = false;
     }
 
+    if (!smokeMode && !hiDpiTarget && (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED)) {
+      SDL_Delay(16);
+      continue;
+    }
+
     // Handle completed async native file dialogs.
     {
       std::lock_guard<std::mutex> lock(dialogState.mutex);
@@ -713,6 +777,7 @@ int main(int argc, char **argv) {
           drawPoints.clear();
           rebuildAtlasTexture();
           resetFlyCamera();
+          needsCanvasFit = true;
           healthOk = true;
           healthText = "Ready to validate";
           status = "Opened " + fs::path(dialogState.path).filename().string();
@@ -733,8 +798,29 @@ int main(int argc, char **argv) {
       }
     }
 
+    float targetDpi = loadedDpiScale;
+    if (testScale > 0.0f) {
+      targetDpi = testScale;
+    } else {
+      int lw = 0, lh = 0, pw = 0, ph = 0;
+      SDL_GetWindowSize(window, &lw, &lh);
+      SDL_GetWindowSizeInPixels(window, &pw, &ph);
+      float raw = (lw > 0 && pw > 0) ? (float(pw) / float(lw)) : SDL_GetWindowDisplayScale(window);
+      targetDpi = std::clamp(raw > 0.0f ? raw : 1.0f, 1.0f, 3.0f);
+    }
+    if (std::fabs(targetDpi - loadedDpiScale) > 0.05f) {
+      loadedDpiScale = targetDpi;
+      io.Fonts->Clear();
+      fonts = loadStudioFonts(io, loadedDpiScale);
+      ImGui_ImplSDLRenderer3_DestroyFontsTexture();
+    }
+
     ImGui_ImplSDLRenderer3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
+    if (hiDpiTarget) {
+      io.DisplaySize = ImVec2(1360.0f, 860.0f);
+      io.DisplayFramebufferScale = ImVec2(testScale, testScale);
+    }
     ImGui::NewFrame();
 
     // Keyboard shortcuts.
@@ -830,21 +916,31 @@ int main(int argc, char **argv) {
       dl->AddLine(ImVec2(p.x, p.y + headerH - 1), ImVec2(p.x + totalW, p.y + headerH - 1),
                   kEdgeU32);
 
-      // Brand name.
-      dl->AddText(fonts.body, fonts.body->FontSize, ImVec2(p.x + 18.0f, p.y + 24.0f), kMutedU32,
-                  "EveNGINE 3D");
+      // Sage-green "E" brand badge + title matching editor/ui/style.css & Studio icon.
+      ImVec2 badgeMin(p.x + 16.0f, p.y + 18.0f);
+      ImVec2 badgeMax(p.x + 44.0f, p.y + 46.0f);
+      dl->AddRectFilled(badgeMin, badgeMax, kAccentU32, 4.0f);
+      ImVec2 eSz = fonts.heading->CalcTextSizeA(fonts.heading->FontSize, FLT_MAX, 0.0f, "E");
+      dl->AddText(fonts.heading, fonts.heading->FontSize,
+                  ImVec2(badgeMin.x + (28.0f - eSz.x) * 0.5f, badgeMin.y + (28.0f - eSz.y) * 0.5f),
+                  ImGui::ColorConvertFloat4ToU32(kAccentText), "E");
+      dl->AddText(fonts.body, fonts.body->FontSize, ImVec2(p.x + 54.0f, p.y + 15.0f), kTextU32,
+                  "EveNGINE");
+      dl->AddText(fonts.small, fonts.small->FontSize, ImVec2(p.x + 54.0f, p.y + 34.0f), kMutedU32,
+                  "STUDIO 3D · DEV BUILD");
+      dl->AddLine(ImVec2(p.x + 194.0f, p.y + 16.0f), ImVec2(p.x + 194.0f, p.y + 48.0f), kEdgeU32);
 
       // Project title + SAVED/UNSAVED badge.
-      ImVec2 projClipMax(p.x + 330.0f, p.y + headerH - 6.0f);
-      dl->PushClipRect(ImVec2(p.x + 130.0f, p.y + 8.0f), projClipMax, true);
-      dl->AddText(fonts.body, fonts.body->FontSize, ImVec2(p.x + 132.0f, p.y + 15.0f), kTextU32,
+      ImVec2 projClipMax(p.x + 372.0f, p.y + headerH - 6.0f);
+      dl->PushClipRect(ImVec2(p.x + 204.0f, p.y + 8.0f), projClipMax, true);
+      dl->AddText(fonts.body, fonts.body->FontSize, ImVec2(p.x + 206.0f, p.y + 15.0f), kTextU32,
                   proj.title.c_str());
-      dl->AddText(fonts.small, fonts.small->FontSize, ImVec2(p.x + 132.0f, p.y + 35.0f),
+      dl->AddText(fonts.small, fonts.small->FontSize, ImVec2(p.x + 206.0f, p.y + 35.0f),
                   proj.dirty ? kGoldU32 : kMutedU32, proj.dirty ? "UNSAVED" : "SAVED");
       dl->PopClipRect();
 
       // Header buttons.
-      ImGui::SetCursorPos(ImVec2(342.0f, 17.0f));
+      ImGui::SetCursorPos(ImVec2(382.0f, 17.0f));
       ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(7.0f, 0.0f));
       if (ImGui::Button("New", ImVec2(0, 30.0f))) {
         proj.createBlank();
@@ -853,6 +949,7 @@ int main(int argc, char **argv) {
         drawPoints.clear();
         rebuildAtlasTexture();
         resetFlyCamera();
+        needsCanvasFit = true;
         healthOk = true;
         healthText = "Ready to validate";
         status = "Created blank 3D project.";
@@ -885,14 +982,34 @@ int main(int argc, char **argv) {
 
       // Right-aligned Validate + Playtest.
       float valW = ImGui::CalcTextSize("Validate").x + 22.0f;
-      float playW = ImGui::CalcTextSize("Playtest").x + 26.0f;
-      float rightStart = std::max(720.0f, totalW - 18.0f - valW - 7.0f - playW);
+      ImVec2 playTextSz = ImGui::CalcTextSize("Playtest");
+      float triW = 8.0f, triGap = 6.0f;
+      float playW = playTextSz.x + triW + triGap + 24.0f;
+      float rightStart = std::max(770.0f, totalW - 18.0f - valW - 7.0f - playW);
       ImGui::SetCursorPos(ImVec2(rightStart, 17.0f));
       if (ImGui::Button("Validate", ImVec2(valW, 30.0f)))
         runValidate();
       ImGui::SameLine();
-      if (primaryButton("Playtest", ImVec2(playW, 30.0f)))
-        triggerPlaytest();
+      {
+        ImVec2 pbPos = ImGui::GetCursorScreenPos();
+        ImGui::PushStyleColor(ImGuiCol_Button, kAccent);
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, kAccentHover);
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, kAccent);
+        ImGui::PushStyleColor(ImGuiCol_Border, kAccent);
+        bool playClicked = ImGui::Button("##PlaytestBtn", ImVec2(playW, 30.0f));
+        ImGui::PopStyleColor(4);
+        ImU32 darkInk = ImGui::ColorConvertFloat4ToU32(kAccentText);
+        float contentW = triW + triGap + playTextSz.x;
+        float startX = pbPos.x + (playW - contentW) * 0.5f;
+        float midY = pbPos.y + 15.0f;
+        dl->AddTriangleFilled(ImVec2(startX, midY - 4.5f), ImVec2(startX + triW, midY),
+                              ImVec2(startX, midY + 4.5f), darkInk);
+        dl->AddText(fonts.body, fonts.body->FontSize,
+                    ImVec2(startX + triW + triGap, pbPos.y + (30.0f - fonts.body->FontSize) * 0.5f),
+                    darkInk, "Playtest");
+        if (playClicked)
+          triggerPlaytest();
+      }
       ImGui::PopStyleVar();
     }
     ImGui::EndChild();
@@ -944,18 +1061,20 @@ int main(int argc, char **argv) {
                       ImGuiWindowFlags_AlwaysUseWindowPadding);
     {
       // MAPS section header + [+] button.
+      float leftEdgeX = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
       drawSectionHeader(fonts, "MAPS");
       ImGui::SameLine();
-      ImGui::SetCursorPosX(leftW - 14.0f - 26.0f);
+      ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX() + 6.0f, leftEdgeX - 24.0f));
       ImGui::SetCursorPosY(ImGui::GetCursorPosY() - 3.0f);
       ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.0f, 1.0f));
-      if (ImGui::Button("+##AddMap", ImVec2(26.0f, 20.0f))) {
+      if (ImGui::Button("+##AddMap", ImVec2(24.0f, 19.0f))) {
         int n = int(proj.scenes.size()) + 1;
         proj.addScene3D("map-" + std::to_string(n), "Sector Map " + std::to_string(n));
         selKind = SelectionKind::Sector;
         selIndex = 0;
         drawPoints.clear();
         resetFlyCamera();
+        needsCanvasFit = true;
         status = "Added 3D map.";
       }
       ImGui::PopStyleVar();
@@ -978,6 +1097,7 @@ int main(int argc, char **argv) {
           selIndex = 0;
           drawPoints.clear();
           resetFlyCamera();
+          needsCanvasFit = true;
         }
       }
 
@@ -1095,7 +1215,7 @@ int main(int argc, char **argv) {
             ImGui::SetCursorPos(ImVec2(12.0f, 9.0f));
             ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(9.0f, 5.0f));
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(5.0f, 0.0f));
-            if (toggleButton("Select / Move", tool == Tool::Select, ImVec2(0, 28.0f))) {
+            if (toggleButton("Select", tool == Tool::Select, ImVec2(0, 28.0f))) {
               tool = Tool::Select;
               drawPoints.clear();
             }
@@ -1120,8 +1240,14 @@ int main(int argc, char **argv) {
               drawPoints.clear();
             }
 
-            // Right-side Grid, Snap, Zoom controls.
-            float rightControlsW = 266.0f;
+            // Right-side Grid, Snap, Zoom & Fit controls.
+            float checkPad = ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x;
+            float spacing = ImGui::GetStyle().ItemSpacing.x;
+            float zoomTextW = ImGui::CalcTextSize("100%").x;
+            float rightControlsW = (checkPad + ImGui::CalcTextSize("Grid").x) + spacing +
+                                   (checkPad + ImGui::CalcTextSize("Snap").x) + spacing + 60.0f +
+                                   spacing + 24.0f + spacing + zoomTextW + spacing + 24.0f +
+                                   spacing + 34.0f;
             ImGui::SameLine();
             ImGui::SetCursorPosX(
                 std::max(ImGui::GetCursorPosX() + 8.0f, centerW - 12.0f - rightControlsW));
@@ -1129,7 +1255,7 @@ int main(int argc, char **argv) {
             ImGui::SameLine();
             ImGui::Checkbox("Snap", &snapToGrid);
             ImGui::SameLine();
-            ImGui::SetNextItemWidth(62.0f);
+            ImGui::SetNextItemWidth(60.0f);
             const char *gridLabels[] = {"8 px", "16 px", "32 px"};
             int gridIdx = gridStep == 8 ? 0 : gridStep == 32 ? 2 : 1;
             if (ImGui::Combo("##GridStep", &gridIdx, gridLabels, 3))
@@ -1142,6 +1268,9 @@ int main(int argc, char **argv) {
             ImGui::SameLine();
             if (ImGui::Button("+##ZoomIn", ImVec2(24.0f, 26.0f)))
               zoom = std::clamp(zoom * 1.25f, 0.35f, 8.0f);
+            ImGui::SameLine();
+            if (ImGui::Button("Fit", ImVec2(34.0f, 26.0f)))
+              needsCanvasFit = true;
 
             ImGui::PopStyleVar(2);
           }
@@ -1204,6 +1333,27 @@ int main(int argc, char **argv) {
               IM_COL32(0x18, 0x24, 0x2b, 255), IM_COL32(0x18, 0x24, 0x2b, 255),
               IM_COL32(0x10, 0x17, 0x20, 255), IM_COL32(0x10, 0x17, 0x20, 255));
 
+          if (needsCanvasFit && canvasSize.x > 64.0f && canvasSize.y > 64.0f) {
+            float minX = 0.0f, minY = 0.0f, maxX = 160.0f, maxY = 160.0f;
+            if (!map.vertices.empty()) {
+              minX = maxX = map.vertices[0].x;
+              minY = maxY = map.vertices[0].y;
+              for (const auto &v : map.vertices) {
+                minX = std::min(minX, v.x);
+                minY = std::min(minY, v.y);
+                maxX = std::max(maxX, v.x);
+                maxY = std::max(maxY, v.y);
+              }
+            }
+            float fitW = std::max(32.0f, maxX - minX);
+            float fitH = std::max(32.0f, maxY - minY);
+            zoom = std::clamp(
+                std::min((canvasSize.x - 96.0f) / fitW, (canvasSize.y - 96.0f) / fitH), 0.5f, 3.0f);
+            pan.x = canvasSize.x * 0.5f - 0.5f * (minX + maxX) * zoom;
+            pan.y = canvasSize.y * 0.5f - 0.5f * (minY + maxY) * zoom;
+            needsCanvasFit = false;
+          }
+
           auto toScreen = [&](lota::Vec2 w) -> ImVec2 {
             return ImVec2(canvasPos.x + pan.x + w.x * zoom, canvasPos.y + pan.y + w.y * zoom);
           };
@@ -1236,7 +1386,11 @@ int main(int argc, char **argv) {
             float stepPx = gridStep * zoom;
             if (stepPx >= 6.0f) {
               float startX = std::fmod(pan.x, stepPx);
+              if (startX < 0.0f)
+                startX += stepPx;
               float startY = std::fmod(pan.y, stepPx);
+              if (startY < 0.0f)
+                startY += stepPx;
               for (float x = startX; x < canvasSize.x; x += stepPx)
                 dl->AddLine(ImVec2(canvasPos.x + x, canvasPos.y),
                             ImVec2(canvasPos.x + x, canvasPos.y + canvasSize.y),
@@ -1289,7 +1443,7 @@ int main(int argc, char **argv) {
           {
             ImVec2 sp = toScreen(sc->spawn);
             dl->AddCircleFilled(sp, 5.5f, kAccentU32);
-            dl->AddText(fonts.small, fonts.small->FontSize, ImVec2(sp.x + 8.0f, sp.y - 6.0f),
+            dl->AddText(fonts.small, fonts.small->FontSize, ImVec2(sp.x + 8.0f, sp.y - 17.0f),
                         kAccentU32, "Spawn");
             if (freeFly) {
               ImVec2 cp = toScreen({flyCam.position.x, flyCam.position.y});
@@ -1769,11 +1923,14 @@ int main(int argc, char **argv) {
                       ImGuiWindowFlags_AlwaysUseWindowPadding);
     {
       if (activeTab == WorkspaceTab::SectorEditor) {
+        float rightEdgeX = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
         drawSectionHeader(fonts, "LIVE 3D PREVIEW");
         ImGui::SameLine();
-        ImGui::SetCursorPosX(rightW - 14.0f - 122.0f);
-        ImGui::SetCursorPosY(ImGui::GetCursorPosY() - 2.0f);
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.0f, 2.0f));
+        float ctrlW = ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x +
+                      ImGui::CalcTextSize("Free-fly").x + ImGui::GetStyle().ItemSpacing.x + 48.0f;
+        ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX() + 6.0f, rightEdgeX - ctrlW));
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() - 2.0f);
         ImGui::Checkbox("Free-fly", &freeFly);
         ImGui::SameLine();
         if (ImGui::Button("Reset", ImVec2(48.0f, 20.0f)))
@@ -1782,7 +1939,7 @@ int main(int argc, char **argv) {
         ImGui::Dummy(ImVec2(0.0f, 2.0f));
 
         if (previewTex) {
-          float pvW = rightW - 28.0f; // 312px
+          float pvW = std::max(120.0f, ImGui::GetContentRegionAvail().x);
           float pvH = pvW * (float(lota::Height) / float(lota::Width));
           ImVec2 pvPos = ImGui::GetCursorScreenPos();
           ImGui::Image(reinterpret_cast<ImTextureID>(previewTex), ImVec2(pvW, pvH));
@@ -2088,9 +2245,27 @@ int main(int argc, char **argv) {
     ImGui::End();
 
     ImGui::Render();
+    if (hiDpiTarget)
+      SDL_SetRenderTarget(renderer, hiDpiTarget);
+    const float fbScaleX =
+        io.DisplayFramebufferScale.x > 0.0f ? io.DisplayFramebufferScale.x : 1.0f;
+    const float fbScaleY =
+        io.DisplayFramebufferScale.y > 0.0f ? io.DisplayFramebufferScale.y : 1.0f;
+    SDL_SetRenderScale(renderer, fbScaleX, fbScaleY);
     SDL_SetRenderDrawColor(renderer, 0x11, 0x19, 0x22, 255);
     SDL_RenderClear(renderer);
     ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer);
+    SDL_SetRenderScale(renderer, 1.0f, 1.0f);
+
+    bool finishingSmoke = smokeMode && (smokeFrames + 1 >= 3);
+    if (finishingSmoke && !captureUiPath.empty()) {
+      if (!saveRendererPpm(renderer, captureUiPath)) {
+        std::cerr << "Failed to capture UI to " << captureUiPath << "\n";
+        exitCode = 1;
+      }
+    }
+    if (hiDpiTarget)
+      SDL_SetRenderTarget(renderer, nullptr);
     SDL_RenderPresent(renderer);
 
     if (smokeMode && ++smokeFrames >= 3)
@@ -2108,11 +2283,13 @@ int main(int argc, char **argv) {
     SDL_DestroyTexture(atlasTex);
   if (previewTex)
     SDL_DestroyTexture(previewTex);
+  if (hiDpiTarget)
+    SDL_DestroyTexture(hiDpiTarget);
   ImGui_ImplSDLRenderer3_Shutdown();
   ImGui_ImplSDL3_Shutdown();
   ImGui::DestroyContext();
   SDL_DestroyRenderer(renderer);
   SDL_DestroyWindow(window);
   SDL_Quit();
-  return 0;
+  return exitCode;
 }

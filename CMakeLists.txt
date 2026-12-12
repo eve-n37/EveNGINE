@@ -228,10 +228,12 @@ if(LOTA_DESKTOP)
    add_custom_target(evengine-studio3d-resources ALL
      COMMAND ${CMAKE_COMMAND} -E copy "${CMAKE_CURRENT_SOURCE_DIR}/editor/native/Studio.icns" "$<TARGET_BUNDLE_DIR:EveNGINEStudio3D>/Contents/Resources/Studio.icns"
      COMMAND ${CMAKE_COMMAND} -E copy "${CMAKE_CURRENT_SOURCE_DIR}/editor/examples/font.pam" "$<TARGET_BUNDLE_DIR:EveNGINEStudio3D>/Contents/Resources/font.pam"
+     COMMAND ${CMAKE_COMMAND} -E copy "${dear_imgui_SOURCE_DIR}/misc/fonts/DroidSans.ttf" "$<TARGET_BUNDLE_DIR:EveNGINEStudio3D>/Contents/Resources/DroidSans.ttf"
      COMMAND ${CMAKE_COMMAND} -E copy "${CMAKE_CURRENT_SOURCE_DIR}/editor/examples/Sector-Keep.eve" "$<TARGET_BUNDLE_DIR:EveNGINEStudio3D>/Contents/Resources/Sector-Keep.eve"
      COMMAND ${CMAKE_COMMAND} -E copy "$<TARGET_FILE:lota-studio-runtime>" "$<TARGET_BUNDLE_DIR:EveNGINEStudio3D>/Contents/Resources/Runtime"
      COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/engine/vendor/SDL3.framework" "$<TARGET_BUNDLE_DIR:EveNGINEStudio3D>/Contents/Frameworks/SDL3.framework"
      DEPENDS EveNGINEStudio3D lota-studio-runtime)
+   set(EVE_STUDIO_3D_BIN "$<TARGET_FILE:EveNGINEStudio3D>")
   else()
    add_executable(evengine-studio-3d studio3d/main.cpp)
    target_link_libraries(evengine-studio-3d PRIVATE eve-studio3d-model eve-imgui LotA::Platform)
@@ -239,8 +241,15 @@ if(LOTA_DESKTOP)
     set_target_properties(evengine-studio-3d PROPERTIES BUILD_RPATH_USE_ORIGIN ON BUILD_RPATH "$ORIGIN/lib")
     target_link_options(evengine-studio-3d PRIVATE -static-libstdc++ -static-libgcc)
    endif()
-   add_test(NAME studio-3d-smoke COMMAND evengine-studio-3d --smoke "${CMAKE_CURRENT_SOURCE_DIR}/editor/examples/Sector-Keep.eve")
-   set_tests_properties(studio-3d-smoke PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy;SDL_RENDER_DRIVER=software")
+   add_custom_command(TARGET evengine-studio-3d POST_BUILD
+     COMMAND ${CMAKE_COMMAND} -E copy "${dear_imgui_SOURCE_DIR}/misc/fonts/DroidSans.ttf" "$<TARGET_FILE_DIR:evengine-studio-3d>/DroidSans.ttf")
+   set(EVE_STUDIO_3D_BIN "$<TARGET_FILE:evengine-studio-3d>")
+  endif()
+  add_test(NAME studio-3d-smoke COMMAND "${EVE_STUDIO_3D_BIN}" --smoke "${CMAKE_CURRENT_SOURCE_DIR}/editor/examples/Sector-Keep.eve")
+  set_tests_properties(studio-3d-smoke PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy;SDL_RENDER_DRIVER=software")
+  if(Python3_Interpreter_FOUND)
+   add_test(NAME studio-3d-ui-hidpi COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/editor/tests/studio3d_ui_test.py" "${EVE_STUDIO_3D_BIN}" "${CMAKE_CURRENT_SOURCE_DIR}/editor/examples/Sector-Keep.eve" "${CMAKE_CURRENT_BINARY_DIR}/studio3d-shots")
+   set_tests_properties(studio-3d-ui-hidpi PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy;SDL_RENDER_DRIVER=software")
   endif()
  endif()
 endif()

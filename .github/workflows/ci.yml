@@ -217,6 +217,8 @@ jobs:
             test "$minimum" = 12.0
           done
           test -f "$app3d/Contents/Frameworks/SDL3.framework/SDL3"
+          test -f "$app3d/Contents/Resources/font.pam"
+          test -f "$app3d/Contents/Resources/DroidSans.ttf"
           "$app3d/Contents/Resources/Runtime" --project editor/examples/Sector-Keep.eve --validate
           "$app/Contents/Resources/Runtime" --project editor/examples/Frontier-Watch.eve --validate
       - name: Package
