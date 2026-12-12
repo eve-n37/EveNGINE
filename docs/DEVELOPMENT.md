@@ -165,7 +165,7 @@ Releases are built by `.github/workflows/release.yml`, so nobody needs to packag
    ```
 
 The workflow checks that the tag matches the CMake version, runs the whole CI suite on Linux and
-macOS, and creates a **draft** release with the Linux `.tar.gz` and `.AppImage`, the macOS `.zip` and
+macOS, and creates a **draft** release with the Linux `.tar.gz` and `.AppImage`, the macOS `.dmg` and
 `SHA256SUMS.txt`. Review the draft on the repository's **Releases** page and click **Publish
 release**. If a step fails, fix it, delete the tag (`git push origin :v1.1.0` and `git tag -d
 v1.1.0`) and tag again.

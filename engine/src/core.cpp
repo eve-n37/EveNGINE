@@ -383,7 +383,10 @@ void Canvas::text(const std::string &value, int x, int y, Color color, int scale
   }
 }
 void SoftwareRenderer::render(const Canvas &canvas, const Atlas &atlas) {
-  std::fill(pixels.begin(), pixels.end(), Color{0, 0, 0, 255});
+  if (canvas.frame.size() == size_t(Width) * Height)
+    std::copy(canvas.frame.begin(), canvas.frame.end(), pixels.begin());
+  else
+    std::fill(pixels.begin(), pixels.end(), Color{0, 0, 0, 255});
   for (const auto &d : canvas.draws) {
     int left = std::max(0, int(std::floor(d.destination.x))),
         top = std::max(0, int(std::floor(d.destination.y)));

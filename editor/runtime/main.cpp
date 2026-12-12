@@ -60,6 +60,7 @@ struct Session {
       input.consume();
       accumulator -= lota::Tick;
     }
+    platform->setMouseLook(game.wantsMouseLook());
     platform->setMusic(game.music(), game.musicVolume * game.userMusic);
     for (auto &id : game.soundEvents)
       platform->playSound(game.audioAssets.at(id), game.sfxVolume * game.userEffects);
@@ -100,6 +101,11 @@ int main(int argc, char **argv) {
     }
     auto session = std::make_unique<Session>(path);
     auto &game = session->game;
+    if (!game.fontLoaded) {
+      game.loadFont((base / "font.pam").string());
+      if (!game.fontLoaded && argc > 0 && argv[0])
+        game.loadFont((std::filesystem::path(argv[0]).parent_path() / "font.pam").string());
+    }
     if (!scene.empty()) {
       if (!game.project.scenes.count(scene))
         throw std::runtime_error("Unknown playtest map");

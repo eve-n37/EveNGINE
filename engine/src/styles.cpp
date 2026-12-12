@@ -78,8 +78,9 @@ StudioMapStyle StudioGame::loadMapStyle(const Json &m) const {
   StudioMapStyle style;
   if (m.has("style")) {
     style.kind = m["style"].text();
-    require(style.kind == "topdown" || style.kind == "side" || style.kind == "raycast",
-            "Maps play top-down, side-on or in first person (raycast)");
+    require(style.kind == "topdown" || style.kind == "side" || style.kind == "raycast" ||
+                style.kind == "sector3d",
+            "Maps play top-down, side-on, in first person (raycast) or in 3D (sector3d)");
   }
   if (m.has("side")) {
     require(style.kind == "side", "Only sidescroller maps have sidescroller settings");
@@ -111,7 +112,8 @@ StudioMapStyle StudioGame::loadMapStyle(const Json &m) const {
     if (v.has("braking"))
       style.braking = real(v["braking"], 0, 10, "walking braking");
     if (v.has("turnSpeed")) {
-      require(style.kind == "raycast", "Only first-person maps have a turning speed");
+      require(style.kind == "raycast" || style.kind == "sector3d",
+              "Only first-person or 3D maps have a turning speed");
       style.turn = real(v["turnSpeed"], 30, 720, "turning speed") * Pi / 180;
     }
   }
@@ -151,6 +153,8 @@ void StudioGame::enterStyle() {
   viewAngle = angleFor(direction);
   if (styleOf(scene).kind == "side" && direction != "east" && direction != "west")
     direction = "east";
+  if (styleOf(scene).kind == "sector3d")
+    enterSector3D();
 }
 
 // ---- Sidescroller ---------------------------------------------------------------------------

@@ -1,10 +1,10 @@
-# 3D Sector Environments — Design Spec (Future Version)
+# 3D Sector Environments — Design Spec
 
-> **Status:** Early design specification for a future version of EveNGINE (after the 2D/1.2 feature set). Nothing in this document is implemented yet.
+> **Status:** Initial vertical slice implemented as a development build: clean-room C++ software z-buffered 3D sector engine (`engine/src/sector3d.cpp`), playable sample (`editor/examples/Sector-Keep.eve`), and standalone native **EveNGINE Studio 3D** app (`studio3d/`, built with C++ + SDL3 + Dear ImGui — no WebView).
 
 ## Goal
 
-Add rudimentary-to-detailed **3D environments** beyond the existing flat grid raycaster, while keeping **everything else 2D** (actors, NPCs, enemies, items, pickups, projectiles, UI). Authors should be able to build environments ranging from chunky, low-detail retro rooms to intricate, multi-level, high-detail spaces — using a dedicated **Doom-style 2D Sector Editor** inside EveNGINE Studio, separate from the existing tile map editor.
+Add rudimentary-to-detailed **3D environments** beyond the existing flat grid raycaster, while keeping **everything else 2D** (actors, NPCs, enemies, items, pickups, projectiles, UI). Authors can build environments ranging from chunky, low-detail retro rooms to intricate, multi-level, high-detail spaces — using **EveNGINE Studio 3D**, a standalone native Doom-style 2D Sector Editor separate from the 2D tile editor.
 
 ## Core Design Principles
 

@@ -15,7 +15,7 @@ namespace {
 class SDLPlatform final : public Platform {
   SDL_Window *window = nullptr;
   SDL_Renderer *renderer = nullptr;
-  SDL_Texture *texture = nullptr;
+  SDL_Texture *texture = nullptr, *frameTexture = nullptr;
   SDL_AudioStream *audio = nullptr;
   SDL_AudioStream *musicStream = nullptr;
   const AudioClip *musicClip = nullptr;
@@ -23,7 +23,7 @@ class SDLPlatform final : public Platform {
   std::vector<SDL_AudioStream *> effects;
   SDL_Gamepad *gamepad = nullptr;
   std::array<bool, size_t(Action::Count)> keyboard{}, controller{};
-  bool running = true, closeConfirmation = false, closeRequested = false;
+  bool running = true, closeConfirmation = false, closeRequested = false, mouseLook = false;
   double lastSync = 0;
   bool customInput = false, padActive = false;
   std::string rawKey;
@@ -115,6 +115,8 @@ class SDLPlatform final : public Platform {
       SDL_DestroyAudioStream(musicStream);
     for (auto stream : effects)
       SDL_DestroyAudioStream(stream);
+    if (frameTexture)
+      SDL_DestroyTexture(frameTexture);
     if (texture)
       SDL_DestroyTexture(texture);
     if (renderer)
@@ -176,6 +178,13 @@ public:
   }
   bool usingGamepad() const override { return padActive; }
   bool setFullscreen(bool enabled) override { return SDL_SetWindowFullscreen(window, enabled); }
+  void setMouseLook(bool enabled) override {
+    if (mouseLook == enabled)
+      return;
+    mouseLook = enabled;
+    if (window)
+      SDL_SetWindowRelativeMouseMode(window, enabled);
+  }
   void confirmWindowClose(bool enabled) override { closeConfirmation = enabled; }
   bool takeCloseRequest() override {
     bool requested = closeRequested;
@@ -193,6 +202,10 @@ public:
       }
       if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST)
         keyboard.fill(false);
+      if (event.type == SDL_EVENT_MOUSE_MOTION && mouseLook) {
+        input.lookX += event.motion.xrel;
+        input.lookY += event.motion.yrel;
+      }
       if (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP) {
         if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
           rawKey = SDL_GetScancodeName(event.key.scancode);
@@ -238,6 +251,16 @@ public:
       controller[size_t(Action::Right)] |= x > 10000;
       controller[size_t(Action::Up)] |= y < -10000;
       controller[size_t(Action::Down)] |= y > 10000;
+      int rx = SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_RIGHTX),
+          ry = SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_RIGHTY);
+      if (std::abs(rx) > 8000) {
+        input.lookX += float(rx) / 32767.f * 6.f;
+        padActive = true;
+      }
+      if (std::abs(ry) > 8000) {
+        input.lookY += float(ry) / 32767.f * 4.f;
+        padActive = true;
+      }
       if (std::abs(x) > 10000 || std::abs(y) > 10000)
         padActive = true;
       if (customInput) {
@@ -278,6 +301,21 @@ public:
   void present(const Canvas &canvas) override {
     SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
     SDL_RenderClear(renderer);
+    if (canvas.frame.size() == size_t(Width) * Height) {
+      if (!frameTexture) {
+        frameTexture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32,
+                                         SDL_TEXTUREACCESS_STREAMING, Width, Height);
+        if (frameTexture) {
+          SDL_SetTextureScaleMode(frameTexture, SDL_SCALEMODE_NEAREST);
+          SDL_SetTextureBlendMode(frameTexture, SDL_BLENDMODE_NONE);
+        }
+      }
+      if (frameTexture) {
+        SDL_UpdateTexture(frameTexture, nullptr, canvas.frame.data(), Width * int(sizeof(Color)));
+        SDL_FRect full{0, 0, float(Width), float(Height)};
+        SDL_RenderTexture(renderer, frameTexture, nullptr, &full);
+      }
+    }
     for (const auto &d : canvas.draws) {
       if (d.clipped) {
         SDL_Rect clip{int(std::ceil(d.clip.x)), int(std::ceil(d.clip.y)),
