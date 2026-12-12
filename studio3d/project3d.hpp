@@ -104,6 +104,11 @@ public:
   // Places a new 2D object in the active 3D scene.
   int addObject(const std::string &kind, const std::string &sprite, Vec2 pos);
 
+  // Premade 3D asset library integration (merges palette colors automatically).
+  bool hasPremadeAsset(const std::string &id) const;
+  bool importPremadeAsset(const std::string &id);
+  int importPremadePack(const std::string &pack = "");
+
   // Renders the active 3D scene from `camera` into a 400x240 RGBA `frame` using renderSectorMap3D.
   void renderPreview(const Camera3D &camera, std::vector<Color> &frame,
                      bool showPlayer = false) const;

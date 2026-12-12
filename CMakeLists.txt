@@ -188,7 +188,7 @@ if(TARGET evengine-studio AND Python3_Interpreter_FOUND)
 endif()
 
 # ---- EveNGINE Studio 3D (standalone native SDL3 + Dear ImGui sector editor) ----
-add_library(eve-studio3d-model STATIC studio3d/project3d.cpp)
+add_library(eve-studio3d-model STATIC studio3d/project3d.cpp studio3d/assets3d.cpp)
 target_include_directories(eve-studio3d-model PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/studio3d")
 target_link_libraries(eve-studio3d-model PUBLIC EveNGINE::Studio)
 

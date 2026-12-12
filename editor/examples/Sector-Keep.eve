@@ -2030,7 +2030,7 @@
           "distance": 46,
           "height": 34,
           "pitch": -20,
-          "mouseLook": false
+          "mouseLook": true
         },
         "skyColor": "#22304a",
         "fogColor": "#121620",

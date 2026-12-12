@@ -23,11 +23,13 @@ int main(int argc, char **argv) {
   std::string sample = argv[1];
   std::string outDir = argv[2];
 
-  // 1. Blank project creation, save, and StudioGame validation.
+  // 1. Blank project creation, premade 3D assets, save, and StudioGame validation.
   lota::studio3d::Project3D blank;
   blank.createBlank();
   check(blank.current() != nullptr && blank.current()->isSector3D,
         "blank 3D project has a sector map");
+  check(blank.tileSources.size() == 24 && blank.spriteIds.size() == 16,
+        "blank 3D project includes all 24 premade tiles and 16 premade billboard sprites");
   std::string blankPath = outDir + "/blank-3d.eve";
   std::string err;
   check(blank.save(blankPath, err), "blank 3D project saves cleanly: " + err);
@@ -96,6 +98,23 @@ int main(int argc, char **argv) {
     if (w.back >= 0)
       anyPortal = true;
   check(!anyPortal, "former portal reverted to solid outer wall");
+
+  // 8. Import premade 3D assets into an existing project and verify StudioGame loads it cleanly.
+  size_t tilesBeforeImport = proj.tileSources.size();
+  size_t spritesBeforeImport = proj.spriteIds.size();
+  check(proj.importPremadeAsset("tech-console"), "importPremadeAsset imports single tile");
+  check(!proj.importPremadeAsset("tech-console"), "duplicate premade import is ignored");
+  check(proj.tileSources.size() == tilesBeforeImport + 1, "tile count incremented by 1");
+  int importedProps = proj.importPremadePack("props");
+  check(importedProps == 6, "importPremadePack imports all 6 prop billboard sprites");
+  check(proj.spriteIds.size() == spritesBeforeImport + 6, "sprite count incremented by 6");
+  std::string importedPath = outDir + "/imported-premade-3d.eve";
+  check(proj.save(importedPath, err), "project with imported premade assets saves cleanly");
+  {
+    lota::StudioGame checkImported(importedPath);
+    check(checkImported.sectorMaps.count("hall") == 1,
+          "runtime loads project with merged premade 3D assets and palette");
+  }
 
   std::cout << passed << " studio3d model checks passed\n";
   return 0;

@@ -1,4 +1,5 @@
 #include "project3d.hpp"
+#include "assets3d.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -204,34 +205,16 @@ SectorMap3D defaultRoom(int floorTile, int wallTile) {
   return map;
 }
 
-std::string hexTile(int a, int b) {
-  std::string out;
-  out.reserve(512);
-  char buf[4];
-  for (int y = 0; y < 16; ++y) {
-    for (int x = 0; x < 16; ++x) {
-      bool border = x == 0 || y == 0 || (y == 8) || ((x == 8) && (y < 8));
-      std::snprintf(buf, sizeof(buf), "%02x", border ? a : b);
-      out += buf;
-    }
-  }
-  return out;
-}
-
-std::string hexSprite(int body, int accent) {
-  std::string out;
-  out.reserve(512);
-  char buf[4];
-  for (int y = 0; y < 16; ++y) {
-    for (int x = 0; x < 16; ++x) {
-      int idx = 0;
-      if (x >= 4 && x <= 11 && y >= 2 && y <= 14)
-        idx = (y <= 5 && (x == 6 || x == 9)) ? accent : body;
-      std::snprintf(buf, sizeof(buf), "%02x", idx);
-      out += buf;
-    }
-  }
-  return out;
+Json makeAssetJson(const std::string &id, const std::string &name, int width, int height,
+                   const std::string &pixelsHex) {
+  Json a = jObj();
+  a.object["id"] = jStr(id);
+  a.object["name"] = jStr(name);
+  a.object["width"] = jNum(width);
+  a.object["height"] = jNum(height);
+  a.object["pixels"] = jStr(pixelsHex);
+  a.object["collider"] = jObj({{"x", jNum(2)}, {"y", jNum(2)}, {"w", jNum(12)}, {"h", jNum(12)}});
+  return a;
 }
 
 Json makeMinimalRoot() {
@@ -242,27 +225,28 @@ Json makeMinimalRoot() {
   r.object["title"] = jStr("Untitled 3D Project");
   r.object["start"] = jStr("room");
   r.object["player"] = jObj({{"speed", jNum(64)}, {"runMultiplier", jNum(1.7)}});
-  r.object["palette"] = jArr({jStr("#00000000"), jStr("#3e4854"), jStr("#6d7782"), jStr("#9aa4ad"),
-                              jStr("#5e4b3c"), jStr("#886e58"), jStr("#e2c275"), jStr("#3b7054")});
-  auto makeAsset = [](const std::string &id, const std::string &name, const std::string &px) {
-    Json a = jObj();
-    a.object["id"] = jStr(id);
-    a.object["name"] = jStr(name);
-    a.object["width"] = jNum(16);
-    a.object["height"] = jNum(16);
-    a.object["pixels"] = jStr(px);
-    a.object["collider"] = jObj({{"x", jNum(2)}, {"y", jNum(2)}, {"w", jNum(12)}, {"h", jNum(12)}});
-    return a;
-  };
-  r.object["tiles"] = jArr({makeAsset("floor-stone", "Stone floor", hexTile(1, 2)),
-                            makeAsset("wall-brick", "Stone brick", hexTile(1, 3)),
-                            makeAsset("wood-planks", "Timber", hexTile(4, 5))});
-  r.object["sprites"] = jArr({makeAsset("hero", "Explorer", hexSprite(7, 6)),
-                              makeAsset("sign", "Signpost", hexSprite(5, 6))});
+
+  Json pal = jArr();
+  for (const auto &hex : premadePaletteHex3D())
+    pal.array.push_back(jStr(hex));
+  r.object["palette"] = std::move(pal);
+
+  Json tiles = jArr();
+  Json sprites = jArr();
+  for (const auto &a : premadeAssets3D()) {
+    Json entry = makeAssetJson(a.id, a.name, a.width, a.height, encodePixelsHex(a.indices));
+    if (a.isTile)
+      tiles.array.push_back(std::move(entry));
+    else
+      sprites.array.push_back(std::move(entry));
+  }
+  r.object["tiles"] = std::move(tiles);
+  r.object["sprites"] = std::move(sprites);
+
   auto makeClip = [](const std::string &state, const std::string &dir) {
     return jObj({{"state", jStr(state)},
                  {"direction", jStr(dir)},
-                 {"frames", jArr({jObj({{"sprite", jStr("hero")}, {"ms", jNum(200)}})})}});
+                 {"frames", jArr({jObj({{"sprite", jStr("hero-3d")}, {"ms", jNum(200)}})})}});
   };
   r.object["animations"] =
       jArr({makeClip("idle", "south"), makeClip("idle", "north"), makeClip("idle", "east"),
@@ -676,7 +660,7 @@ void Project3D::createBlank(const std::string &templatePath) {
   s.height = 16;
   s.spawn = {80, 80};
   s.isSector3D = true;
-  s.sectorMap = defaultRoom(0, tileSources.size() > 1 ? 1 : 0);
+  s.sectorMap = defaultRoom(tileSources.size() > 2 ? 2 : 0, 0);
   scenes.push_back(std::move(s));
   activeScene = 0;
   undoStack.clear();
@@ -897,6 +881,101 @@ int Project3D::addObject(const std::string &kind, const std::string &sprite, Vec
   }
   sc->objects.push_back(std::move(o));
   return int(sc->objects.size()) - 1;
+}
+
+bool Project3D::hasPremadeAsset(const std::string &id) const {
+  auto contains = [&](const char *key) {
+    if (!root.has(key) || root[key].type != Json::Array)
+      return false;
+    for (const auto &entry : root[key].array) {
+      if (entry["id"].text() == id)
+        return true;
+    }
+    return false;
+  };
+  return contains("tiles") || contains("sprites");
+}
+
+bool Project3D::importPremadeAsset(const std::string &id) {
+  if (hasPremadeAsset(id))
+    return false;
+  const PremadeAsset3D *found = nullptr;
+  for (const auto &a : premadeAssets3D()) {
+    if (a.id == id) {
+      found = &a;
+      break;
+    }
+  }
+  if (!found)
+    return false;
+
+  if (!root.has("palette") || root["palette"].type != Json::Array) {
+    root.object["palette"] = jArr({jStr("#00000000")});
+  }
+  auto &palArr = root.object["palette"].array;
+  std::vector<Color> palColors;
+  palColors.reserve(palArr.size());
+  for (const auto &v : palArr)
+    palColors.push_back(parseHex(v.text(), {0, 0, 0, 0}));
+
+  const auto &srcHex = premadePaletteHex3D();
+  const auto &srcColors = premadePaletteColors3D();
+
+  auto mapColor = [&](uint8_t srcIdx) -> uint8_t {
+    if (srcIdx == 0 || srcIdx >= srcColors.size())
+      return 0;
+    Color target = srcColors[srcIdx];
+    for (size_t i = 1; i < palColors.size(); ++i) {
+      if (palColors[i].r == target.r && palColors[i].g == target.g && palColors[i].b == target.b &&
+          palColors[i].a == target.a) {
+        return uint8_t(i);
+      }
+    }
+    if (palArr.size() < 256) {
+      palArr.push_back(jStr(srcHex[srcIdx]));
+      palColors.push_back(target);
+      return uint8_t(palArr.size() - 1);
+    }
+    // Palette is full (256 colors): pick nearest opaque RGB entry.
+    uint8_t best = 1;
+    int bestDist = 1 << 30;
+    for (size_t i = 1; i < palColors.size(); ++i) {
+      int dr = int(palColors[i].r) - int(target.r);
+      int dg = int(palColors[i].g) - int(target.g);
+      int db = int(palColors[i].b) - int(target.b);
+      int d = dr * dr + dg * dg + db * db;
+      if (d < bestDist) {
+        bestDist = d;
+        best = uint8_t(i);
+      }
+    }
+    return best;
+  };
+
+  std::vector<uint8_t> remapped;
+  remapped.reserve(found->indices.size());
+  for (uint8_t idx : found->indices)
+    remapped.push_back(mapColor(idx));
+
+  const char *bucket = found->isTile ? "tiles" : "sprites";
+  if (!root.has(bucket) || root[bucket].type != Json::Array)
+    root.object[bucket] = jArr();
+  root.object[bucket].array.push_back(makeAssetJson(found->id, found->name, found->width,
+                                                    found->height, encodePixelsHex(remapped)));
+  rebuildAtlas();
+  dirty = true;
+  return true;
+}
+
+int Project3D::importPremadePack(const std::string &pack) {
+  int count = 0;
+  for (const auto &a : premadeAssets3D()) {
+    if (!pack.empty() && a.pack != pack)
+      continue;
+    if (importPremadeAsset(a.id))
+      ++count;
+  }
+  return count;
 }
 
 void Project3D::renderPreview(const Camera3D &camera, std::vector<Color> &frame,

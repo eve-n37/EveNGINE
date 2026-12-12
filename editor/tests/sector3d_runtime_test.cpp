@@ -151,11 +151,87 @@ int main(int argc, char **argv) {
   game.update(closeIn, lota::Tick);
   check(game.dialogueObject.empty(), "confirming closes dialogue");
 
-  // 8. Third-person and fixed camera scenes render and disable mouse-look.
+  // 8. Mouse-look strafe vs keyboard turn in first-person.
+  {
+    game.feet = {64, 64};
+    game.viewAngle = 0; // facing east (+X), so Right strafes south (+Y)
+    game.walkVelocity = {};
+    float yaw0 = game.viewAngle, y0 = game.feet.y;
+    lota::Input strafeRight;
+    strafeRight.set(lota::Action::Right, true);
+    for (int i = 0; i < 15; ++i) {
+      game.update(strafeRight, lota::Tick);
+      strafeRight.consume();
+    }
+    check(std::abs(game.viewAngle - yaw0) < 1e-4f,
+          "first-person mouse-look enabled: D does not turn camera");
+    check(game.feet.y > y0 + 2.0f, "first-person mouse-look enabled: D strafes right");
+
+    // Disable mouse-look: A/D turn camera instead of strafing.
+    game.sectorMaps.at("hall").camera.mouseLook = false;
+    check(!game.wantsMouseLook(), "first-person mouse-look disabled: wantsMouseLook is false");
+    game.feet = {64, 64};
+    game.viewAngle = 0;
+    game.walkVelocity = {};
+    float yaw1 = game.viewAngle, y1 = game.feet.y;
+    for (int i = 0; i < 15; ++i) {
+      game.update(strafeRight, lota::Tick);
+      strafeRight.consume();
+    }
+    check(game.viewAngle > yaw1 + 0.2f, "first-person mouse-look disabled: D turns camera right");
+    check(std::abs(game.feet.y - y1) < 1e-3f,
+          "first-person mouse-look disabled: D does not strafe");
+    game.sectorMaps.at("hall").camera.mouseLook = true;
+  }
+
+  // 9. Third-person camera: mouse-look yaw/pitch + A/D strafe when enabled, A/D turn when disabled.
   game.scene = "gallery";
-  game.feet = {48, 80};
+  game.feet = {80, 80};
   game.enterStyle();
-  check(!game.wantsMouseLook(), "third-person room does not lock mouse-look");
+  game.viewAngle = 0;
+  check(game.wantsMouseLook(), "third-person room with mouseLook=true locks mouse-look");
+  {
+    float yawBeforeTp = game.viewAngle;
+    float pitchBeforeTp = game.sectorCamera3D().pitch;
+    lota::Input tpLook;
+    tpLook.lookX = 100.0f;
+    tpLook.lookY = -80.0f;
+    game.update(tpLook, lota::Tick);
+    check(game.viewAngle > yawBeforeTp, "third-person mouse lookX turns camera yaw");
+    check(game.sectorCamera3D().pitch > pitchBeforeTp,
+          "third-person mouse lookY tilts camera pitch");
+
+    // Strafing with mouse-look enabled in third-person.
+    game.feet = {80, 80};
+    game.viewAngle = 0;
+    game.walkVelocity = {};
+    float y0 = game.feet.y;
+    lota::Input strafeRight;
+    strafeRight.set(lota::Action::Right, true);
+    for (int i = 0; i < 15; ++i) {
+      game.update(strafeRight, lota::Tick);
+      strafeRight.consume();
+    }
+    check(std::abs(game.viewAngle) < 1e-4f,
+          "third-person mouse-look enabled: D does not turn camera");
+    check(game.feet.y > y0 + 2.0f, "third-person mouse-look enabled: D strafes right");
+
+    // Turning with mouse-look disabled in third-person.
+    game.sectorMaps.at("gallery").camera.mouseLook = false;
+    check(!game.wantsMouseLook(), "third-person mouse-look disabled: wantsMouseLook is false");
+    game.feet = {80, 80};
+    game.viewAngle = 0;
+    game.walkVelocity = {};
+    float y1 = game.feet.y;
+    for (int i = 0; i < 15; ++i) {
+      game.update(strafeRight, lota::Tick);
+      strafeRight.consume();
+    }
+    check(game.viewAngle > 0.2f, "third-person mouse-look disabled: D turns camera right");
+    check(std::abs(game.feet.y - y1) < 1e-3f,
+          "third-person mouse-look disabled: D does not strafe");
+    game.sectorMaps.at("gallery").camera.mouseLook = true;
+  }
   auto tpCanvas = game.draw();
   check(tpCanvas.frame.size() == size_t(lota::Width) * lota::Height &&
             uniqueColors(tpCanvas.frame) > 10,

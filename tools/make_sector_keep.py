@@ -243,7 +243,7 @@ def main():
                 "distance": 46,
                 "height": 34,
                 "pitch": -20,
-                "mouseLook": False,
+                "mouseLook": True,
             },
         ),
         "objects": [

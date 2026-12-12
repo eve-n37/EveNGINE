@@ -612,7 +612,8 @@ bool StudioGame::wantsMouseLook() const {
   if (frontend != "playing" || !dialogueObject.empty() || inventoryOpen || journalOpen ||
       !shopObject.empty() || !cutscene.empty())
     return false;
-  return it->second.camera.mode == "first_person" && it->second.camera.mouseLook;
+  const auto &mode = it->second.camera.mode;
+  return (mode == "first_person" || mode == "third_person") && it->second.camera.mouseLook;
 }
 
 void StudioGame::enterSector3D() {
@@ -632,30 +633,41 @@ void StudioGame::moveSector3D(const Input &input, float dt) {
   const auto &map = it->second;
   auto &style = styleOf(scene);
   bool fp = map.camera.mode == "first_person";
+  bool tp = map.camera.mode == "third_person";
+  bool freeCam = fp || tp;
 
-  // Turning / looking via mouse-look, right stick, or Left/Right keys (in first-person).
-  if (input.lookX != 0.0f) {
-    viewAngle += input.lookX * 0.0045f;
-    progressDirty = true;
-  }
-  if (fp && input.lookY != 0.0f) {
-    viewPitch = std::clamp(viewPitch - input.lookY * 0.0035f, -MaxPitch, MaxPitch);
+  // Mouse-look or right-stick look rotates yaw and pitch in both first-person and third-person.
+  if (freeCam && map.camera.mouseLook) {
+    if (input.lookX != 0.0f) {
+      viewAngle += input.lookX * 0.0045f;
+      progressDirty = true;
+    }
+    if (input.lookY != 0.0f) {
+      viewPitch = std::clamp(viewPitch - input.lookY * 0.0035f, -MaxPitch, MaxPitch);
+    }
   }
   float lr = float(input.down(Action::Right)) - float(input.down(Action::Left));
   float ud = float(input.down(Action::Up)) - float(input.down(Action::Down));
   Vec2 wish{};
-  if (fp) {
-    if (lr != 0.0f) {
-      viewAngle += lr * style.turn * dt;
-      progressDirty = true;
+  if (freeCam) {
+    float fwdX = std::cos(viewAngle), fwdY = std::sin(viewAngle);
+    if (map.camera.mouseLook) {
+      // Mouse-look enabled: A/D strafe perpendicular to the camera yaw.
+      float rightX = -fwdY, rightY = fwdX;
+      wish = normalized({fwdX * ud + rightX * lr, fwdY * ud + rightY * lr});
+    } else {
+      // Mouse-look disabled: A/D turn the camera; W/S move forward/back.
+      if (lr != 0.0f) {
+        viewAngle += lr * style.turn * dt;
+        progressDirty = true;
+        fwdX = std::cos(viewAngle);
+        fwdY = std::sin(viewAngle);
+      }
+      wish = {fwdX * ud, fwdY * ud};
     }
-    wish = {std::cos(viewAngle) * ud, std::sin(viewAngle) * ud};
   } else {
-    // Third-person or fixed camera: move relative to camera yaw.
-    float camYaw = map.camera.mode == "fixed" ? map.camera.yaw : viewAngle;
-    if (map.camera.mode == "third_person" && input.lookX == 0.0f) {
-      // Allow smooth movement in 8 directions relative to camera yaw.
-    }
+    // Fixed camera: move relative to the fixed camera yaw.
+    float camYaw = map.camera.yaw;
     float fwdX = std::cos(camYaw), fwdY = std::sin(camYaw);
     float rightX = -fwdY, rightY = fwdX;
     wish = normalized({fwdX * ud + rightX * lr, fwdY * ud + rightY * lr});
@@ -757,7 +769,7 @@ Camera3D StudioGame::sectorCamera3D() const {
     cam.position = {target.x + (desired.x - target.x) * bestT,
                     target.y + (desired.y - target.y) * bestT, playerZ + map.camera.height};
     cam.yaw = viewAngle;
-    cam.pitch = map.camera.pitch;
+    cam.pitch = map.camera.mouseLook ? viewPitch : map.camera.pitch;
   } else {
     cam.position = map.camera.position;
     if (map.camera.trackPlayer) {

@@ -1,5 +1,6 @@
 // EveNGINE Studio 3D — standalone native C++ + SDL3 + Dear ImGui Doom-style 2D Sector Editor
 // styled after the web Studio interface, with live 3D software preview and native playtest.
+#include "assets3d.hpp"
 #include "imgui.h"
 #include "imgui_impl_sdl3.h"
 #include "imgui_impl_sdlrenderer3.h"
@@ -63,7 +64,7 @@ const ImU32 kTextU32 = IM_COL32(0xdb, 0xe5, 0xdf, 255);
 const ImU32 kMutedU32 = IM_COL32(0x92, 0xa3, 0xad, 255);
 const ImU32 kGoldU32 = IM_COL32(0xe9, 0xc8, 0x8a, 255);
 
-enum class WorkspaceTab { SectorEditor, Preview3D, MapSetup };
+enum class WorkspaceTab { SectorEditor, Preview3D, MapSetup, PremadeAssets };
 enum class Tool { Select, DrawSector, SplitWall, PlaceObject, SetSpawn };
 enum class SelectionKind { None, Sector, Wall, Vertex, Object };
 
@@ -440,6 +441,7 @@ int main(int argc, char **argv) {
   bool smokeMode = false;
   std::string captureUiPath;
   float testScale = 0.0f;
+  WorkspaceTab initialTab = WorkspaceTab::SectorEditor;
   std::string initialProject;
   for (int i = 1; i < argc; ++i) {
     std::string arg = argv[i];
@@ -458,6 +460,16 @@ int main(int argc, char **argv) {
         std::cerr << "Invalid --test-scale value\n";
         return 1;
       }
+    } else if (arg == "--tab" && i + 1 < argc) {
+      std::string tab = argv[++i];
+      if (tab == "preview")
+        initialTab = WorkspaceTab::Preview3D;
+      else if (tab == "setup")
+        initialTab = WorkspaceTab::MapSetup;
+      else if (tab == "assets")
+        initialTab = WorkspaceTab::PremadeAssets;
+      else
+        initialTab = WorkspaceTab::SectorEditor;
     } else if (initialProject.empty() && !arg.empty() && arg[0] != '-') {
       initialProject = arg;
     }
@@ -530,6 +542,22 @@ int main(int argc, char **argv) {
   SDL_Texture *atlasTex = nullptr;
   int activeTile = 0;
 
+  std::vector<lota::Rect> premadeRects;
+  lota::Atlas premadeAtlas = lota::studio3d::buildPremadeAtlas3D(premadeRects);
+  int premadeAtlasW = premadeAtlas.width, premadeAtlasH = premadeAtlas.height;
+  SDL_Texture *premadeAtlasTex = nullptr;
+  if (premadeAtlasW > 0 && premadeAtlasH > 0) {
+    premadeAtlasTex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC,
+                                        premadeAtlasW, premadeAtlasH);
+    if (premadeAtlasTex) {
+      SDL_SetTextureScaleMode(premadeAtlasTex, SDL_SCALEMODE_NEAREST);
+      SDL_SetTextureBlendMode(premadeAtlasTex, SDL_BLENDMODE_BLEND);
+      SDL_UpdateTexture(premadeAtlasTex, nullptr, premadeAtlas.pixels.data(),
+                        premadeAtlasW * int(sizeof(lota::Color)));
+    }
+  }
+  std::string premadePackFilter;
+
   auto rebuildAtlasTexture = [&]() {
     if (atlasTex) {
       SDL_DestroyTexture(atlasTex);
@@ -578,7 +606,7 @@ int main(int argc, char **argv) {
   }
   rebuildAtlasTexture();
 
-  WorkspaceTab activeTab = WorkspaceTab::SectorEditor;
+  WorkspaceTab activeTab = initialTab;
   Tool tool = Tool::Select;
   SelectionKind selKind = SelectionKind::Sector;
   int selIndex = 0;
@@ -1035,6 +1063,9 @@ int main(int argc, char **argv) {
       ImGui::SameLine();
       if (navTabButton("Map setup", activeTab == WorkspaceTab::MapSetup, fonts))
         activeTab = WorkspaceTab::MapSetup;
+      ImGui::SameLine();
+      if (navTabButton("Premade assets", activeTab == WorkspaceTab::PremadeAssets, fonts))
+        activeTab = WorkspaceTab::PremadeAssets;
       ImGui::PopStyleVar();
 
       char meta[128];
@@ -1142,7 +1173,17 @@ int main(int argc, char **argv) {
 
       // TILE PALETTE (4-column grid of real pixel-art swatches from atlasTex).
       ImGui::Dummy(ImVec2(0.0f, 10.0f));
+      float palEdgeX = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
       drawSectionHeader(fonts, "TILE PALETTE");
+      ImGui::SameLine();
+      ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX() + 6.0f, palEdgeX - 24.0f));
+      ImGui::SetCursorPosY(ImGui::GetCursorPosY() - 3.0f);
+      ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.0f, 1.0f));
+      if (ImGui::Button("+##BrowsePremade", ImVec2(24.0f, 19.0f)))
+        activeTab = WorkspaceTab::PremadeAssets;
+      if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Browse premade 3D assets");
+      ImGui::PopStyleVar();
       ImGui::Dummy(ImVec2(0.0f, 2.0f));
       if (atlasTex && !proj.tileSources.empty()) {
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(7.5f, 7.5f));
@@ -1730,7 +1771,7 @@ int main(int argc, char **argv) {
         }
         ImGui::EndChild();
         ImGui::PopStyleColor();
-      } else {
+      } else if (activeTab == WorkspaceTab::MapSetup) {
         // Map setup tab (.featureWorkspace with .setupSection cards).
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(26.0f, 24.0f));
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(10.0f, 10.0f));
@@ -1795,9 +1836,9 @@ int main(int argc, char **argv) {
           if (sc->isSector3D) {
             auto &map = sc->sectorMap;
             // Card 2: Camera.
-            float camH = map.camera.mode == "first_person" ? 148.0f
+            float camH = map.camera.mode == "first_person" ? 172.0f
                          : map.camera.mode == "third_person"
-                             ? 250.0f
+                             ? 304.0f
                              : (map.camera.trackPlayer ? 196.0f : 300.0f);
             beginCard("##CardCam", "Camera", camH);
             {
@@ -1812,10 +1853,16 @@ int main(int argc, char **argv) {
               }
               endField();
 
-              if (cam.mode == "first_person") {
+              if (cam.mode == "first_person" || cam.mode == "third_person") {
                 if (ImGui::Checkbox("Mouse-look enabled", &cam.mouseLook))
                   proj.dirty = true;
-              } else if (cam.mode == "third_person") {
+                ImGui::PushFont(fonts.small);
+                ImGui::TextColored(
+                    kMuted, "When enabled, A / D strafe; when disabled, A / D turn the camera.");
+                ImGui::PopFont();
+                ImGui::Dummy(ImVec2(0.0f, 3.0f));
+              }
+              if (cam.mode == "third_person") {
                 beginField(fonts, "Follow distance");
                 if (ImGui::DragFloat("##FollowDist", &cam.distance, 1.0f, 16.0f, 180.0f)) {
                   proj.dirty = true;
@@ -1836,7 +1883,7 @@ int main(int argc, char **argv) {
                   previewDirty = true;
                 }
                 endField();
-              } else {
+              } else if (cam.mode == "fixed") {
                 beginField(fonts, "Fixed camera XYZ");
                 float p[3] = {cam.position.x, cam.position.y, cam.position.z};
                 if (ImGui::DragFloat3("##CamXYZ", p, 2.0f)) {
@@ -1904,6 +1951,144 @@ int main(int argc, char **argv) {
               endField();
             }
             endCard();
+          }
+        }
+        ImGui::EndChild();
+        ImGui::PopStyleVar(2);
+      } else if (activeTab == WorkspaceTab::PremadeAssets) {
+        // Premade 3D asset library browser (24 seamless wall/floor tiles + 16 2D billboards).
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(24.0f, 22.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f, 8.0f));
+        ImGui::BeginChild("##PremadeScroll", ImVec2(centerW, mainH), false,
+                          ImGuiWindowFlags_AlwaysUseWindowPadding);
+        {
+          float availRight = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
+          ImGui::PushFont(fonts.heading);
+          ImGui::TextColored(kText, "Premade 3D assets");
+          ImGui::PopFont();
+          ImGui::SameLine();
+          const char *importLabel =
+              premadePackFilter.empty() ? "Import all 40" : "Import this pack";
+          ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10.0f, 5.0f));
+          float impW = ImGui::CalcTextSize(importLabel).x + 22.0f;
+          ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX() + 12.0f, availRight - impW));
+          if (toggleButton(importLabel, true, ImVec2(impW, 26.0f))) {
+            int added = proj.importPremadePack(premadePackFilter);
+            if (added > 0) {
+              rebuildAtlasTexture();
+              previewDirty = true;
+              status = "Imported " + std::to_string(added) + " premade 3D asset(s).";
+            } else {
+              status = "All assets in this pack are already in your project.";
+            }
+          }
+          ImGui::PopStyleVar();
+          ImGui::TextColored(
+              kMuted, "24 wall & floor textures and 16 2D billboard sprites built for Studio 3D. "
+                      "Add individual assets or an entire pack into your open project.");
+          ImGui::Dummy(ImVec2(0.0f, 4.0f));
+
+          struct PackFilter {
+            const char *id;
+            const char *label;
+          };
+          static const PackFilter filters[] = {
+              {"", "All (40)"},
+              {"castle", "Castle & Dungeon"},
+              {"tech", "Tech & Industrial"},
+              {"outdoors", "Outdoors & Natural"},
+              {"characters", "Characters"},
+              {"props", "Props & Scenery"},
+              {"interactive", "Interactive"},
+          };
+          ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(9.0f, 5.0f));
+          ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6.0f, 6.0f));
+          for (int fi = 0; fi < 7; ++fi) {
+            if (fi > 0) {
+              float btnW = ImGui::CalcTextSize(filters[fi].label).x + 20.0f;
+              if (ImGui::GetCursorPosX() + btnW <= availRight)
+                ImGui::SameLine();
+            }
+            if (toggleButton(filters[fi].label, premadePackFilter == filters[fi].id,
+                             ImVec2(0, 26.0f))) {
+              premadePackFilter = filters[fi].id;
+            }
+          }
+          ImGui::PopStyleVar(2);
+          ImGui::Dummy(ImVec2(0.0f, 6.0f));
+
+          const auto &allAssets = lota::studio3d::premadeAssets3D();
+          const float cardW = 148.0f;
+          const float cardH = 166.0f;
+          const float gap = 10.0f;
+          float regionW = std::max(cardW, ImGui::GetContentRegionAvail().x);
+          int cols = std::max(1, int((regionW + gap) / (cardW + gap)));
+          int col = 0;
+
+          for (size_t i = 0; i < allAssets.size(); ++i) {
+            const auto &a = allAssets[i];
+            if (!premadePackFilter.empty() && a.pack != premadePackFilter)
+              continue;
+            if (col > 0)
+              ImGui::SameLine(0.0f, gap);
+
+            bool imported = proj.hasPremadeAsset(a.id);
+            ImGui::PushID(int(i));
+            ImGui::PushStyleColor(ImGuiCol_ChildBg, kCardBg);
+            ImGui::PushStyleColor(ImGuiCol_Border, imported ? kActiveBorder : kEdge);
+            ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 4.0f);
+            ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, 1.0f);
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f, 10.0f));
+            ImGui::BeginChild("##PremadeCard", ImVec2(cardW, cardH), true,
+                              ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
+                                  ImGuiWindowFlags_AlwaysUseWindowPadding);
+            {
+              // 64x64 crisp pixel-art preview centered in card.
+              ImVec2 previewPos = ImGui::GetCursorScreenPos();
+              float boxX = previewPos.x + (cardW - 20.0f - 64.0f) * 0.5f;
+              ImDrawList *cdl = ImGui::GetWindowDrawList();
+              cdl->AddRectFilled(ImVec2(boxX - 4.0f, previewPos.y),
+                                 ImVec2(boxX + 68.0f, previewPos.y + 72.0f),
+                                 IM_COL32(0x10, 0x17, 0x20, 255), 3.0f);
+              cdl->AddRect(ImVec2(boxX - 4.0f, previewPos.y),
+                           ImVec2(boxX + 68.0f, previewPos.y + 72.0f), kEdgeU32, 3.0f);
+              if (premadeAtlasTex && i < premadeRects.size() && premadeAtlasW > 0 &&
+                  premadeAtlasH > 0) {
+                const auto &r = premadeRects[i];
+                ImVec2 uv0(r.x / float(premadeAtlasW), r.y / float(premadeAtlasH));
+                ImVec2 uv1((r.x + r.w) / float(premadeAtlasW), (r.y + r.h) / float(premadeAtlasH));
+                ImGui::SetCursorPos(ImVec2((cardW - 64.0f) * 0.5f, 14.0f));
+                ImGui::Image(reinterpret_cast<ImTextureID>(premadeAtlasTex), ImVec2(64.0f, 64.0f),
+                             uv0, uv1);
+              }
+              ImGui::SetCursorPos(ImVec2(10.0f, 88.0f));
+              ImGui::TextColored(kText, "%s", a.name.c_str());
+              ImGui::SetCursorPos(ImVec2(10.0f, 106.0f));
+              ImGui::PushFont(fonts.small);
+              ImGui::TextColored(kMuted, "%s", a.isTile ? "Wall / Floor tile" : "2D Billboard");
+              ImGui::PopFont();
+
+              ImGui::SetCursorPos(ImVec2(10.0f, 128.0f));
+              ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.0f, 4.0f));
+              if (imported) {
+                ImGui::BeginDisabled();
+                toggleButton("In project", true, ImVec2(cardW - 20.0f, 26.0f));
+                ImGui::EndDisabled();
+              } else if (ImGui::Button("Add to project", ImVec2(cardW - 20.0f, 26.0f))) {
+                if (proj.importPremadeAsset(a.id)) {
+                  rebuildAtlasTexture();
+                  previewDirty = true;
+                  status = "Added premade asset: " + a.name;
+                }
+              }
+              ImGui::PopStyleVar();
+            }
+            ImGui::EndChild();
+            ImGui::PopStyleVar(3);
+            ImGui::PopStyleColor(2);
+            ImGui::PopID();
+
+            col = (col + 1) % cols;
           }
         }
         ImGui::EndChild();
@@ -2279,6 +2464,8 @@ int main(int argc, char **argv) {
   }
 #endif
 
+  if (premadeAtlasTex)
+    SDL_DestroyTexture(premadeAtlasTex);
   if (atlasTex)
     SDL_DestroyTexture(atlasTex);
   if (previewTex)
