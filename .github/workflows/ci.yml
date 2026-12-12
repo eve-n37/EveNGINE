@@ -241,11 +241,13 @@ jobs:
 
           Templates/   editable example projects (open them with Open)
           EOF
-          ditto -c -k --keepParent "$name" "$name.zip"
+          ln -s /Applications "$name/Applications"
+          hdiutil create -volname "EveNGINE Studio $version" -srcfolder "$name" -fs HFS+ -format UDZO -ov "$name.dmg"
       - uses: actions/upload-artifact@v7
         with:
           name: EveNGINE-Studio-macOS
-          path: EveNGINE-Studio-v*-macOS.zip
+          path: EveNGINE-Studio-v*-macOS.dmg
+          compression-level: 0
           if-no-files-found: error
 
   sanitizers:
